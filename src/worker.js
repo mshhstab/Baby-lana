@@ -7,7 +7,17 @@ export default {
   }
 };
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
+let ready = false;
+async function ensureSchema(env) {
+  if (ready) return;
+  await env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS records (family TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, srv INTEGER NOT NULL, PRIMARY KEY (family, id))'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_family_srv ON records (family, srv)')
+  ]);
+  ready = true;
+}
 async function sync(req, env) {
+  await ensureSchema(env);
   let b; try { b = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
   const fam = String(b.family || '');
   if (!/^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$/.test(fam)) return json({ error: 'bad family' }, 400);

@@ -7,8 +7,6 @@ Bilingual (Arabic / English) baby tracker PWA for iPhone: breastfeeding L/R time
 - `schema.sql` D1 schema
 
 ## Deploy
-```
-npx wrangler d1 create baby-lana        # put the id in wrangler.toml
-npx wrangler d1 execute baby-lana --remote --file schema.sql
-npx wrangler deploy
-```
+Cloudflare dashboard → Workers & Pages → Create → Import a repository → `baby-lana`.
+Wrangler auto-provisions the D1 database on first deploy and the Worker creates its table on first sync.
+Or from a terminal: `npx wrangler deploy`.

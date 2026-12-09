@@ -1,0 +1,579 @@
+/* Baby Lana — local-first baby tracker with optional family cloud sync */
+'use strict';
+
+// ---------- i18n ----------
+const T = {
+  ar: {
+    home:'الرئيسية', timeline:'السجل', stats:'الإحصائيات', growth:'النمو', settings:'الإعدادات',
+    breast:'رضاعة طبيعية', bottle:'رضّاعة', solids:'أكل صلب', sleep:'نوم', diaper:'حفاظ', pump:'شفط',
+    med:'دواء', temp:'حرارة', note:'ملاحظة', growthEntry:'قياس نمو',
+    left:'يسار', right:'يمين', start:'ابدأ', stop:'إيقاف', save:'حفظ', cancel:'إلغاء', del:'حذف', pause:'إيقاف مؤقت', resume:'استئناف',
+    finish:'إنهاء وحفظ', discard:'تجاهل',
+    lastFeed:'آخر رضعة', lastDiaper:'آخر حفاظ', sleeping:'نايمة', awake:'صاحية من',
+    ago:'قبل', now:'الحين', none:'—', nextFeed:'الرضعة الجاية بعد', overdue:'متأخرة', feedNow:'وقت الرضعة',
+    quick:'تسجيل سريع', active:'شغّال الحين', today:'اليوم', yesterday:'أمس',
+    ml:'مل', kg:'كغ', cm:'سم', min:'د', h:'س', c:'°م',
+    formula:'حليب صناعي', breastmilk:'حليب أم', kind:'النوع', amount:'الكمية',
+    wet:'مبلل', dirty:'براز', mixed:'الاثنين', dry:'ناشف',
+    weight:'الوزن', height:'الطول', head:'محيط الرأس',
+    food:'الأكل', reaction:'ملاحظة / تحسس', name:'الاسم', dose:'الجرعة',
+    time:'الوقت', endTime:'وقت الانتهاء', duration:'المدة (دقائق)', text:'النص',
+    leftMl:'يسار (مل)', rightMl:'يمين (مل)',
+    feeds:'رضعات', sleepHours:'ساعات نوم', diapers:'حفاظات', bottleMl:'مل رضّاعة',
+    last7:'آخر ٧ أيام', todaySummary:'ملخص اليوم', noEntries:'ما فيه تسجيلات بعد. ابدأ من الرئيسية 👶🏻',
+    baby:'البيبي', babyName:'اسم البيبي', birth:'تاريخ الميلاد', language:'اللغة',
+    feedInterval:'الفترة بين الرضعات (ساعات)', showAll:'إظهار كل الأقسام مهما كان العمر',
+    sync:'المزامنة العائلية', syncOff:'المزامنة مو مفعلة. فعّلها عشان تشوفون نفس البيانات على جوالين.',
+    createFamily:'إنشاء رمز عائلة جديد', joinFamily:'الانضمام برمز موجود', familyCode:'رمز العائلة',
+    syncOn:'المزامنة شغالة', lastSync:'آخر مزامنة', syncNow:'زامن الحين', leave:'إيقاف المزامنة على هذا الجوال',
+    shareCode:'اكتب هذا الرمز في جوال الثاني (الإعدادات ← الانضمام برمز موجود).',
+    enterCode:'اكتب رمز العائلة', syncErr:'تعذرت المزامنة، بنحاول مرة ثانية',
+    backup:'نسخة احتياطية', exportData:'تصدير البيانات', importData:'استيراد البيانات', imported:'تم الاستيراد',
+    install:'التثبيت على الآيفون', installSteps:'افتح الرابط في Safari ← زر المشاركة ⬆️ ← "إضافة إلى الشاشة الرئيسية".',
+    saved:'تم الحفظ', deleted:'تم الحذف', confirmDel:'متأكد تبي تحذف؟',
+    days:'يوم', weeks:'أسبوع', months:'شهر', years:'سنة', ageLbl:'العمر',
+    sinceBirth:'من الولادة', total:'المجموع', sessions:'جلسات', avg:'المتوسط',
+    edit:'تعديل', noGrowth:'سجّل أول قياس للوزن أو الطول.', addGrowth:'إضافة قياس',
+    solidsLater:'قسم الأكل الصلب يظهر تلقائياً من عمر ٦ شهور.',
+  },
+  en: {
+    home:'Home', timeline:'Log', stats:'Stats', growth:'Growth', settings:'Settings',
+    breast:'Breastfeed', bottle:'Bottle', solids:'Solids', sleep:'Sleep', diaper:'Diaper', pump:'Pump',
+    med:'Medicine', temp:'Temp', note:'Note', growthEntry:'Growth',
+    left:'Left', right:'Right', start:'Start', stop:'Stop', save:'Save', cancel:'Cancel', del:'Delete', pause:'Pause', resume:'Resume',
+    finish:'Finish & save', discard:'Discard',
+    lastFeed:'Last feed', lastDiaper:'Last diaper', sleeping:'Sleeping', awake:'Awake for',
+    ago:'ago', now:'now', none:'—', nextFeed:'Next feed in', overdue:'Overdue', feedNow:'Feeding time',
+    quick:'Quick log', active:'Running now', today:'Today', yesterday:'Yesterday',
+    ml:'ml', kg:'kg', cm:'cm', min:'m', h:'h', c:'°C',
+    formula:'Formula', breastmilk:'Breast milk', kind:'Type', amount:'Amount',
+    wet:'Wet', dirty:'Dirty', mixed:'Both', dry:'Dry',
+    weight:'Weight', height:'Height', head:'Head',
+    food:'Food', reaction:'Notes / reaction', name:'Name', dose:'Dose',
+    time:'Time', endTime:'End time', duration:'Duration (min)', text:'Text',
+    leftMl:'Left (ml)', rightMl:'Right (ml)',
+    feeds:'Feeds', sleepHours:'Sleep hours', diapers:'Diapers', bottleMl:'Bottle ml',
+    last7:'Last 7 days', todaySummary:'Today', noEntries:'Nothing logged yet. Start from Home 👶🏻',
+    baby:'Baby', babyName:"Baby's name", birth:'Birth date', language:'Language',
+    feedInterval:'Hours between feeds', showAll:'Show all sections regardless of age',
+    sync:'Family sync', syncOff:'Sync is off. Turn it on to share the same data on two phones.',
+    createFamily:'Create new family code', joinFamily:'Join with existing code', familyCode:'Family code',
+    syncOn:'Sync is on', lastSync:'Last sync', syncNow:'Sync now', leave:'Stop syncing on this phone',
+    shareCode:'Enter this code on the other phone (Settings → Join with existing code).',
+    enterCode:'Enter family code', syncErr:'Sync failed, will retry',
+    backup:'Backup', exportData:'Export data', importData:'Import data', imported:'Imported',
+    install:'Install on iPhone', installSteps:'Open the link in Safari → Share ⬆️ → "Add to Home Screen".',
+    saved:'Saved', deleted:'Deleted', confirmDel:'Delete this entry?',
+    days:'days', weeks:'weeks', months:'months', years:'years', ageLbl:'Age',
+    sinceBirth:'since birth', total:'Total', sessions:'sessions', avg:'Average',
+    edit:'Edit', noGrowth:'Add the first weight or height measurement.', addGrowth:'Add measurement',
+    solidsLater:'Solids appear automatically from 6 months.',
+  }
+};
+
+const TYPES = {
+  breast:{ic:'🤱', col:'--feed', feed:true},
+  bottle:{ic:'🍼', col:'--feed', feed:true},
+  solids:{ic:'🥣', col:'--feed', feed:true, minMonths:6},
+  sleep:{ic:'😴', col:'--sleep'},
+  diaper:{ic:'🧷', col:'--diaper'},
+  pump:{ic:'🫙', col:'--pump'},
+  growth:{ic:'📏', col:'--growth'},
+  med:{ic:'💊', col:'--med'},
+  temp:{ic:'🌡️', col:'--temp'},
+  note:{ic:'📝', col:'--note'},
+};
+
+// ---------- state ----------
+const LS = 'babylana.v1';
+const DEF = {
+  settings:{lang:'ar', showAll:false},
+  family:null, cursor:0, lastSync:0, dirty:{},
+  records:{
+    profile:{id:'profile', kind:'profile', name:'Lana', birth:'2026-12-03', feedInterval:2.5, updatedAt:0},
+    timers:{id:'timers', kind:'timers', breast:null, sleep:null, pump:null, updatedAt:0},
+  }
+};
+let S = load();
+function load(){
+  try{ const s = JSON.parse(localStorage.getItem(LS)); if(s && s.records) return Object.assign(structuredClone(DEF), s); }catch(e){}
+  return structuredClone(DEF);
+}
+function persist(){ localStorage.setItem(LS, JSON.stringify(S)); }
+const L = () => T[S.settings.lang];
+const t = k => L()[k] ?? k;
+const profile = () => S.records.profile;
+const timers = () => S.records.timers;
+const entries = () => Object.values(S.records).filter(r => r.kind==='entry' && !r.deleted).sort((a,b)=>b.t-a.t);
+const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+
+function put(rec){
+  rec.updatedAt = Date.now();
+  S.records[rec.id] = rec; S.dirty[rec.id] = 1; persist(); scheduleSync();
+}
+
+// ---------- formatting ----------
+const loc = () => S.settings.lang==='ar' ? 'ar-SA-u-nu-latn-ca-gregory' : 'en-GB';
+const pad = n => String(n).padStart(2,'0');
+function clock(ms){ const s=Math.max(0,Math.floor(ms/1000)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return (h?h+':'+pad(m):m)+':'+pad(x); }
+function dur(ms){ const m=Math.round(ms/60000); if(m<60) return m+' '+t('min'); const h=Math.floor(m/60); return h+t('h')+' '+(m%60)+t('min'); }
+function hm(ts){ return new Date(ts).toLocaleTimeString(loc(),{hour:'numeric',minute:'2-digit'}); }
+function ago(ts){ const d=Date.now()-ts; if(d<60000) return t('now'); return S.settings.lang==='ar' ? t('ago')+' '+dur(d) : dur(d)+' '+t('ago'); }
+function dayKey(ts){ const d=new Date(ts); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function dayLabel(key){
+  const today=dayKey(Date.now()), y=dayKey(Date.now()-864e5);
+  if(key===today) return t('today'); if(key===y) return t('yesterday');
+  const [a,b,c]=key.split('-').map(Number);
+  return new Date(a,b-1,c).toLocaleDateString(loc(),{weekday:'long',day:'numeric',month:'long'});
+}
+function toLocalInput(ts){ const d=new Date(ts); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes()); }
+function fromLocalInput(v){ return v ? new Date(v).getTime() : Date.now(); }
+const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function ageParts(){
+  const b = profile().birth; if(!b) return null;
+  const [y,m,d] = b.split('-').map(Number); const bd = new Date(y,m-1,d); const now = new Date();
+  const days = Math.floor((now - bd)/864e5);
+  let months = (now.getFullYear()-y)*12 + (now.getMonth()-(m-1)); if(now.getDate()<d) months--;
+  return {days, months:Math.max(0,months)};
+}
+function ageText(){
+  const a = ageParts(); if(!a) return '';
+  if(a.days<0) return '';
+  if(a.days<14) return a.days+' '+t('days');
+  if(a.months<2){ const w=Math.floor(a.days/7), r=a.days%7; return w+' '+t('weeks')+(r?' '+r+' '+t('days'):''); }
+  if(a.months<24) return a.months+' '+t('months');
+  return Math.floor(a.months/12)+' '+t('years')+(a.months%12?' '+(a.months%12)+' '+t('months'):'');
+}
+function typeVisible(type){
+  const mm = TYPES[type].minMonths; if(!mm || S.settings.showAll) return true;
+  const a = ageParts(); return a ? a.months >= mm : true;
+}
+
+function summary(e){
+  const d = e.data||{};
+  switch(e.type){
+    case 'breast': { const p=[]; if(d.L) p.push(t('left')+' '+dur(d.L*1000)); if(d.R) p.push(t('right')+' '+dur(d.R*1000)); return p.join(' · '); }
+    case 'bottle': return (d.ml||0)+' '+t('ml')+' · '+t(d.kind||'formula');
+    case 'solids': return [d.food, d.amount, d.reaction].filter(Boolean).join(' · ');
+    case 'sleep': return e.end ? dur(e.end-e.t) : '';
+    case 'diaper': return t(d.kind||'wet');
+    case 'pump': { const tot=(+d.L||0)+(+d.R||0); return tot+' '+t('ml')+(d.min?' · '+d.min+' '+t('min'):''); }
+    case 'growth': return [d.w&&d.w+' '+t('kg'), d.h&&d.h+' '+t('cm'), d.hc&&t('head')+' '+d.hc+' '+t('cm')].filter(Boolean).join(' · ');
+    case 'med': return [d.name, d.dose].filter(Boolean).join(' · ');
+    case 'temp': return (d.c||'')+' '+t('c');
+    case 'note': return d.text||'';
+  }
+  return '';
+}
+const typeName = ty => ty==='growth' ? t('growthEntry') : t(ty);
+const bub = ty => `<div class="bub" style="background:color-mix(in srgb,var(${TYPES[ty].col}) 22%,transparent)">${TYPES[ty].ic}</div>`;
+
+// ---------- views ----------
+let tab = 'home';
+const $ = s => document.querySelector(s);
+const view = $('#view');
+
+function render(){
+  document.documentElement.lang = S.settings.lang;
+  document.documentElement.dir = S.settings.lang==='ar' ? 'rtl' : 'ltr';
+  $('#langBtn').textContent = S.settings.lang==='ar' ? 'EN' : 'ع';
+  document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
+  $('#babyName').textContent = profile().name || 'Baby';
+  $('#babyAge').textContent = ageText();
+  ({home:renderHome, timeline:renderTimeline, stats:renderStats, growth:renderGrowth, settings:renderSettings})[tab]();
+}
+
+function lastOf(pred){ return entries().find(pred); }
+
+function renderHome(){
+  const tm = timers();
+  const lastFeed = lastOf(e => TYPES[e.type]?.feed);
+  const lastDiaper = lastOf(e => e.type==='diaper');
+  const lastSleep = lastOf(e => e.type==='sleep');
+  let sleepCard;
+  if(tm.sleep) sleepCard = `<div class="ic">😴</div><div class="v" data-live="sleep">${clock(Date.now()-tm.sleep.start)}</div><div class="k">${t('sleeping')}</div>`;
+  else sleepCard = `<div class="ic">🌤️</div><div class="v">${lastSleep?.end ? dur(Date.now()-lastSleep.end) : t('none')}</div><div class="k">${t('awake')}</div>`;
+
+  // next feed countdown
+  let nf = '';
+  if(lastFeed && profile().feedInterval){
+    const due = lastFeed.t + profile().feedInterval*3600e3;
+    const left = due - Date.now();
+    nf = `<div class="card" style="margin-top:10px;display:flex;align-items:center;gap:12px">
+      <div style="font-size:24px">⏰</div>
+      <div style="flex:1"><div class="small muted">${left>0?t('nextFeed'):t('feedNow')}</div>
+      <div style="font-weight:800;font-size:20px" data-live="nextfeed">${left>0?dur(left):t('overdue')+' '+dur(-left)}</div></div>
+      <div class="small muted">${hm(due)}</div></div>`;
+  }
+
+  // active timers
+  let act = '';
+  if(tm.breast){ const b=breastTotals(); act += timerRow('breast', `${t('left')} ${clock(b.L)} · ${t('right')} ${clock(b.R)}`, clock(b.L+b.R), 'breast'); }
+  if(tm.sleep) act += timerRow('sleep', hm(tm.sleep.start), clock(Date.now()-tm.sleep.start), 'sleep');
+  if(tm.pump) act += timerRow('pump', hm(tm.pump.start), clock(Date.now()-tm.pump.start), 'pump');
+
+  const quick = ['breast','bottle','solids','sleep','diaper','pump','med','temp','note','growth'].filter(typeVisible);
+  view.innerHTML = `
+    <div class="since">
+      <div class="card"><div class="ic">🍼</div><div class="v">${lastFeed?ago(lastFeed.t):t('none')}</div><div class="k">${t('lastFeed')}</div></div>
+      <div class="card">${sleepCard}</div>
+      <div class="card"><div class="ic">🧷</div><div class="v">${lastDiaper?ago(lastDiaper.t):t('none')}</div><div class="k">${t('lastDiaper')}</div></div>
+    </div>
+    ${nf}
+    ${act?`<h2>${t('active')}</h2><div class="card">${act}</div>`:''}
+    <h2>${t('quick')}</h2>
+    <div class="actions">${quick.map(ty=>`<button class="act" data-new="${ty}">${bub(ty)}<span>${typeName(ty)}</span></button>`).join('')}</div>
+    <h2>${t('todaySummary')}</h2>
+    ${todayCard()}
+  `;
+}
+function timerRow(ty, det, clk, open){
+  return `<div class="timer">${bub(ty)}<div class="grow"><div class="ttl" style="font-weight:600">${typeName(ty)}</div><div class="small muted ltr">${det}</div></div>
+    <div class="clock" data-live="${ty}">${clk}</div><button class="btn ghost" data-open="${open}">›</button></div>`;
+}
+function todayCard(){
+  const k = dayKey(Date.now()); const s = daySum(k);
+  return `<div class="stat-grid">
+    <div class="card stat"><div class="n">${s.feeds}</div><div class="k">${t('feeds')}</div></div>
+    <div class="card stat"><div class="n">${(s.sleep/3600e3).toFixed(1)}</div><div class="k">${t('sleepHours')}</div></div>
+    <div class="card stat"><div class="n">${s.diapers}</div><div class="k">${t('diapers')}</div></div>
+    <div class="card stat"><div class="n">${s.ml}</div><div class="k">${t('bottleMl')}</div></div>
+  </div>`;
+}
+function daySum(key){
+  const [a,b,c]=key.split('-').map(Number); const s0=new Date(a,b-1,c).getTime(), s1=s0+864e5;
+  const r={feeds:0,sleep:0,diapers:0,ml:0,breastMin:0};
+  for(const e of entries()){
+    if(e.type==='sleep'){ const st=Math.max(e.t,s0), en=Math.min(e.end||e.t,s1); if(en>st) r.sleep+=en-st; continue; }
+    if(e.t<s0||e.t>=s1) continue;
+    if(TYPES[e.type]?.feed) r.feeds++;
+    if(e.type==='diaper') r.diapers++;
+    if(e.type==='bottle') r.ml += +e.data.ml||0;
+    if(e.type==='breast') r.breastMin += ((e.data.L||0)+(e.data.R||0))/60;
+  }
+  const tm=timers(); if(tm.sleep){ const st=Math.max(tm.sleep.start,s0), en=Math.min(Date.now(),s1); if(en>st) r.sleep+=en-st; }
+  return r;
+}
+
+function renderTimeline(){
+  const list = entries();
+  if(!list.length){ view.innerHTML = `<div class="empty">${t('noEntries')}</div>`; return; }
+  const groups = {};
+  for(const e of list.slice(0,400)) (groups[dayKey(e.t)] ||= []).push(e);
+  view.innerHTML = Object.entries(groups).map(([k,arr]) => `
+    <div class="day"><h3>${dayLabel(k)}</h3><div class="card" style="padding:4px 12px">
+      ${arr.map(e=>`<button class="item" style="width:100%;text-align:start" data-edit="${e.id}">${bub(e.type)}
+        <div class="grow"><div class="ttl">${typeName(e.type)}</div><div class="det">${esc(summary(e))}</div></div>
+        <div class="tm">${hm(e.t)}</div></button>`).join('')}
+    </div></div>`).join('');
+}
+
+function renderStats(){
+  const days=[]; for(let i=6;i>=0;i--) days.push(dayKey(Date.now()-i*864e5));
+  const sums = days.map(daySum);
+  const lbl = days.map(k=>{ const [a,b,c]=k.split('-').map(Number); return new Date(a,b-1,c).toLocaleDateString(loc(),{weekday:'short'}); });
+  const avg = (arr)=> (arr.reduce((x,y)=>x+y,0)/arr.length);
+  const card = (title, vals, col, fmt=v=>v) => `<div class="card" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><b>${title}</b><span class="small muted">${t('avg')}: ${fmt(+avg(vals).toFixed(1))}</span></div>
+      ${bars(vals, lbl, col, fmt)}</div>`;
+  view.innerHTML = `<h2>${t('todaySummary')}</h2>${todayCard()}<h2>${t('last7')}</h2>
+    ${card(t('feeds'), sums.map(s=>s.feeds), 'var(--feed)')}
+    ${card(t('sleepHours'), sums.map(s=>+(s.sleep/3600e3).toFixed(1)), 'var(--sleep)')}
+    ${card(t('diapers'), sums.map(s=>s.diapers), 'var(--diaper)')}
+    ${card(t('bottleMl'), sums.map(s=>s.ml), 'var(--pump)')}`;
+}
+function bars(vals, labels, col, fmt){
+  const W=320,H=130,pb=18,pt=14, max=Math.max(1,...vals), bw=W/vals.length;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}">${vals.map((v,i)=>{
+    const h=(H-pb-pt)*v/max, x=i*bw+bw*.2, y=H-pb-h;
+    return `<rect x="${x}" y="${y}" width="${bw*.6}" height="${Math.max(h,1)}" rx="5" fill="${col}" opacity="${i===vals.length-1?1:.6}"/>
+      ${v?`<text x="${x+bw*.3}" y="${y-3}" text-anchor="middle">${fmt(v)}</text>`:''}
+      <text x="${x+bw*.3}" y="${H-4}" text-anchor="middle">${esc(labels[i])}</text>`;}).join('')}</svg>`;
+}
+
+function renderGrowth(){
+  const g = entries().filter(e=>e.type==='growth').reverse();
+  const line = (key, col, unit) => {
+    const pts = g.filter(e=>+e.data[key]).map(e=>({x:e.t,y:+e.data[key]}));
+    if(!pts.length) return '';
+    const last = pts[pts.length-1];
+    return `<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between"><b>${t(key==='w'?'weight':key==='h'?'height':'head')}</b>
+      <b style="color:${col}">${last.y} ${unit}</b></div>${lineChart(pts,col)}</div>`;
+  };
+  const charts = line('w','var(--growth)',t('kg')) + line('h','var(--diaper)',t('cm')) + line('hc','var(--note)',t('cm'));
+  view.innerHTML = `<button class="btn block" data-new="growth" style="margin-bottom:6px">＋ ${t('addGrowth')}</button>
+    ${charts || `<div class="empty">${t('noGrowth')}</div>`}
+    ${g.length?`<div class="card" style="padding:4px 12px">${g.slice().reverse().map(e=>`<button class="item" style="width:100%;text-align:start" data-edit="${e.id}">${bub('growth')}
+      <div class="grow"><div class="ttl">${new Date(e.t).toLocaleDateString(loc(),{day:'numeric',month:'short',year:'numeric'})}</div><div class="det">${esc(summary(e))}</div></div></button>`).join('')}</div>`:''}`;
+}
+function lineChart(pts,col){
+  const W=320,H=140,p=24; const xs=pts.map(p=>p.x), ys=pts.map(p=>p.y);
+  let x0=Math.min(...xs), x1=Math.max(...xs); if(x0===x1){x0-=864e5;x1+=864e5;}
+  let y0=Math.min(...ys), y1=Math.max(...ys); const pad=(y1-y0)*.15||y0*.05||1; y0-=pad; y1+=pad;
+  const X=x=>p+(W-2*p)*(x-x0)/(x1-x0), Y=y=>H-p-(H-2*p)*(y-y0)/(y1-y0);
+  const d=pts.map((q,i)=>(i?'L':'M')+X(q.x).toFixed(1)+' '+Y(q.y).toFixed(1)).join(' ');
+  const fmtD = x=>new Date(x).toLocaleDateString(loc(),{day:'numeric',month:'short'});
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}">
+    <line x1="${p}" y1="${H-p}" x2="${W-p}" y2="${H-p}" stroke="var(--line)"/>
+    <path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>
+    ${pts.map(q=>`<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="4" fill="${col}"/>`).join('')}
+    <text x="${p}" y="${H-6}">${fmtD(x0)}</text><text x="${W-p}" y="${H-6}" text-anchor="end">${fmtD(x1)}</text>
+    <text x="2" y="${Y(y1)+10}">${y1.toFixed(1)}</text><text x="2" y="${Y(y0)}">${y0.toFixed(1)}</text></svg>`;
+}
+
+function renderSettings(){
+  const p = profile();
+  const fam = S.family;
+  view.innerHTML = `
+    <h2>${t('baby')}</h2>
+    <div class="card">
+      <label>${t('babyName')}</label><input id="sName" value="${esc(p.name)}">
+      <label>${t('birth')}</label><input id="sBirth" type="date" value="${esc(p.birth)}">
+      <label>${t('feedInterval')}</label><input id="sInt" type="number" step="0.25" min="0" inputmode="decimal" value="${p.feedInterval??''}">
+      <label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;margin-top:14px">
+        <input id="sAll" type="checkbox" style="width:auto" ${S.settings.showAll?'checked':''}> ${t('showAll')}</label>
+      ${!typeVisible('solids')?`<div class="small muted" style="margin-top:6px">${t('solidsLater')}</div>`:''}
+    </div>
+    <h2>${t('language')}</h2>
+    <div class="seg"><button data-lang="ar" class="${S.settings.lang==='ar'?'on':''}">العربية</button><button data-lang="en" class="${S.settings.lang==='en'?'on':''}">English</button></div>
+    <h2>☁️ ${t('sync')}</h2>
+    <div class="card">${fam ? `
+      <div><b>✅ ${t('syncOn')}</b></div>
+      <label>${t('familyCode')}</label><div class="ltr" style="font-size:22px;font-weight:800;letter-spacing:2px;user-select:all">${esc(fam)}</div>
+      <div class="small muted" style="margin-top:6px">${t('shareCode')}</div>
+      <div class="small muted" style="margin-top:6px">${t('lastSync')}: ${S.lastSync?hm(S.lastSync):t('none')}</div>
+      <div class="row" style="margin-top:12px"><button class="btn" id="syncNow">${t('syncNow')}</button><button class="btn ghost" id="leave">${t('leave')}</button></div>`
+      : `<div class="small muted">${t('syncOff')}</div>
+      <button class="btn block" id="createFam">${t('createFamily')}</button>
+      <button class="btn ghost block" id="joinFam" style="margin-top:8px">${t('joinFamily')}</button>`}
+    </div>
+    <h2>📲 ${t('install')}</h2><div class="card small">${t('installSteps')}</div>
+    <h2>💾 ${t('backup')}</h2>
+    <div class="card"><button class="list-btn" id="exp">${t('exportData')}<span>⬇️</span></button>
+      <label class="list-btn" style="margin:0;color:var(--ink);font-size:16px">${t('importData')}<span>⬆️</span><input id="imp" type="file" accept="application/json" hidden></label></div>
+    <div class="small muted" style="text-align:center;margin:24px 0">Baby Lana · v1</div>`;
+  const saveP = () => { const r={...profile(), name:$('#sName').value.trim()||'Lana', birth:$('#sBirth').value, feedInterval:parseFloat($('#sInt').value)||0}; put(r); $('#babyName').textContent=r.name; $('#babyAge').textContent=ageText(); };
+  ['#sName','#sBirth','#sInt'].forEach(s=>$(s).addEventListener('change', saveP));
+  $('#sAll').onchange = e => { S.settings.showAll = e.target.checked; persist(); render(); };
+  document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{ S.settings.lang=b.dataset.lang; persist(); render(); });
+  if(fam){
+    $('#syncNow').onclick = () => sync(true);
+    $('#leave').onclick = () => { if(confirm(t('leave')+'?')){ S.family=null; S.cursor=0; persist(); render(); } };
+  } else {
+    $('#createFam').onclick = () => { const c=newCode(); startFamily(c); };
+    $('#joinFam').onclick = () => { const c=(prompt(t('enterCode'))||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,''); if(c.length>=8) startFamily(c.match(/.{1,4}/g).join('-')); };
+  }
+  $('#exp').onclick = exportData;
+  $('#imp').onchange = importData;
+}
+
+// ---------- sheets (forms) ----------
+const bg = $('#sheetBg'), sheet = $('#sheet');
+let sheetTick = null;
+function openSheet(html, onMount){
+  sheet.innerHTML = `<div class="grab"></div>`+html; bg.hidden = false; onMount && onMount();
+}
+function closeSheet(){ bg.hidden = true; sheet.innerHTML=''; clearInterval(sheetTick); sheetTick=null; render(); }
+bg.addEventListener('click', e => { if(e.target===bg) closeSheet(); });
+
+function breastTotals(){
+  const b = timers().breast; if(!b) return {L:0,R:0};
+  const r = {L:b.L||0, R:b.R||0}; if(b.running) r[b.running] += Date.now()-b.since; return r;
+}
+function setTimers(patch){ put({...timers(), ...patch}); }
+
+function openBreast(){
+  const draw = () => {
+    const b = timers().breast; const tot = breastTotals();
+    openSheet(`<h2>${bub('breast')} ${t('breast')}</h2>
+      <div class="sides">
+        ${['L','R'].map(s=>`<button class="side ${b?.running===s?'on':''}" data-side="${s}"><div class="lbl">${s==='L'?t('left'):t('right')}</div>
+          <div class="clock" data-bclock="${s}">${clock(tot[s])}</div><div class="small muted">${b?.running===s?t('pause'):t('start')}</div></button>`).join('')}
+      </div>
+      ${b?`<div class="row"><button class="btn ghost" id="bDiscard">${t('discard')}</button><button class="btn" id="bSave">${t('finish')}</button></div>`
+         :`<label>${t('time')}</label><input type="datetime-local" id="mT" value="${toLocalInput(Date.now())}">
+           <div class="row"><div><label>${t('left')} (${t('min')})</label><input id="mL" type="number" inputmode="numeric"></div>
+           <div><label>${t('right')} (${t('min')})</label><input id="mR" type="number" inputmode="numeric"></div></div>
+           <button class="btn block ghost" id="bManual">${t('save')}</button>`}
+    `, () => {
+      sheet.querySelectorAll('[data-side]').forEach(el => el.onclick = () => {
+        const s = el.dataset.side; let cur = timers().breast;
+        if(!cur) cur = {start:Date.now(), L:0, R:0, running:null, since:0};
+        cur = {...cur};
+        if(cur.running){ cur[cur.running] += Date.now()-cur.since; }
+        if(cur.running===s){ cur.running=null; } else { cur.running=s; cur.since=Date.now(); cur.last=s; }
+        setTimers({breast:cur}); draw();
+      });
+      const sv = $('#bSave'); if(sv) sv.onclick = () => {
+        const tot = breastTotals(), b = timers().breast;
+        put({id:uid(), kind:'entry', type:'breast', t:b.start, end:Date.now(), data:{L:Math.round(tot.L/1000), R:Math.round(tot.R/1000), last:b.last}});
+        setTimers({breast:null}); toast(t('saved')); closeSheet();
+      };
+      const dc = $('#bDiscard'); if(dc) dc.onclick = () => { setTimers({breast:null}); closeSheet(); };
+      const mn = $('#bManual'); if(mn) mn.onclick = () => {
+        const L=(+$('#mL').value||0)*60, R=(+$('#mR').value||0)*60; if(!L&&!R) return;
+        const st=fromLocalInput($('#mT').value);
+        put({id:uid(), kind:'entry', type:'breast', t:st, end:st+(L+R)*1000, data:{L,R}}); toast(t('saved')); closeSheet();
+      };
+    });
+    clearInterval(sheetTick);
+    sheetTick = setInterval(() => { const tt=breastTotals(); sheet.querySelectorAll('[data-bclock]').forEach(el=>el.textContent=clock(tt[el.dataset.bclock])); }, 1000);
+  };
+  draw();
+}
+
+function openSimpleTimer(type){ // sleep / pump
+  const cur = timers()[type];
+  if(!cur){
+    openSheet(`<h2>${bub(type)} ${typeName(type)}</h2>
+      <button class="btn block" id="tStart">▶︎ ${t('start')}</button>
+      <div class="muted small" style="text-align:center;margin-top:16px">— ${t('save')} —</div>
+      ${formFields(type, {t:Date.now(), end: type==='sleep'?Date.now():undefined, data:{}})}
+      <button class="btn ghost block" id="fSave">${t('save')}</button>`, () => {
+      $('#tStart').onclick = () => { setTimers({[type]:{start:Date.now()}}); closeSheet(); };
+      $('#fSave').onclick = () => { const e=readForm(type,{id:uid(),kind:'entry',type}); if(e){ put(e); toast(t('saved')); closeSheet(); } };
+    });
+    return;
+  }
+  openSheet(`<h2>${bub(type)} ${typeName(type)}</h2>
+    <div style="text-align:center;font-size:44px;font-weight:800;margin:18px 0" class="ltr" id="tClk">${clock(Date.now()-cur.start)}</div>
+    <div class="muted small" style="text-align:center">${t('start')}: ${hm(cur.start)}</div>
+    ${type==='pump'?`<div class="row"><div><label>${t('leftMl')}</label><input id="pL" type="number" inputmode="numeric"></div><div><label>${t('rightMl')}</label><input id="pR" type="number" inputmode="numeric"></div></div>`:''}
+    <div class="row" style="margin-top:16px"><button class="btn ghost" id="tDis">${t('discard')}</button><button class="btn" id="tStop">■ ${t('finish')}</button></div>`, () => {
+    $('#tDis').onclick = () => { setTimers({[type]:null}); closeSheet(); };
+    $('#tStop').onclick = () => {
+      const now = Date.now(), data = {};
+      if(type==='pump'){ data.L=+$('#pL').value||0; data.R=+$('#pR').value||0; data.min=Math.round((now-cur.start)/60000); }
+      put({id:uid(), kind:'entry', type, t:cur.start, end:now, data});
+      setTimers({[type]:null}); toast(t('saved')); closeSheet();
+    };
+  });
+  clearInterval(sheetTick); sheetTick = setInterval(()=>{ const el=$('#tClk'); if(el) el.textContent=clock(Date.now()-cur.start); },1000);
+}
+
+function seg(name, opts, val){
+  return `<div class="seg" data-seg="${name}">${opts.map(o=>`<button type="button" data-v="${o}" class="${o===val?'on':''}">${t(o)}</button>`).join('')}</div>`;
+}
+function formFields(type, e){
+  const d = e.data||{}; let h = `<label>${t('time')}</label><input type="datetime-local" id="fT" value="${toLocalInput(e.t)}">`;
+  switch(type){
+    case 'breast': h += `<div class="row"><div><label>${t('left')} (${t('min')})</label><input id="fL" type="number" inputmode="numeric" value="${d.L?Math.round(d.L/60):''}"></div><div><label>${t('right')} (${t('min')})</label><input id="fR" type="number" inputmode="numeric" value="${d.R?Math.round(d.R/60):''}"></div></div>`; break;
+    case 'bottle': h += `<label>${t('kind')}</label>${seg('kind',['formula','breastmilk'],d.kind||'formula')}<label>${t('amount')} (${t('ml')})</label><input id="fMl" type="number" inputmode="numeric" value="${d.ml??''}">`; break;
+    case 'solids': h += `<label>${t('food')}</label><input id="fFood" value="${esc(d.food)}"><label>${t('amount')}</label><input id="fAmt" value="${esc(d.amount)}"><label>${t('reaction')}</label><input id="fReac" value="${esc(d.reaction)}">`; break;
+    case 'sleep': h += `<label>${t('endTime')}</label><input type="datetime-local" id="fEnd" value="${toLocalInput(e.end||Date.now())}">`; break;
+    case 'diaper': h += `<label>${t('kind')}</label>${seg('kind',['wet','dirty','mixed','dry'],d.kind||'wet')}`; break;
+    case 'pump': h += `<div class="row"><div><label>${t('leftMl')}</label><input id="fPL" type="number" inputmode="numeric" value="${d.L??''}"></div><div><label>${t('rightMl')}</label><input id="fPR" type="number" inputmode="numeric" value="${d.R??''}"></div></div><label>${t('duration')}</label><input id="fMin" type="number" inputmode="numeric" value="${d.min??''}">`; break;
+    case 'growth': h += `<label>${t('weight')} (${t('kg')})</label><input id="fW" type="number" step="0.01" inputmode="decimal" value="${d.w??''}"><label>${t('height')} (${t('cm')})</label><input id="fH" type="number" step="0.1" inputmode="decimal" value="${d.h??''}"><label>${t('head')} (${t('cm')})</label><input id="fHC" type="number" step="0.1" inputmode="decimal" value="${d.hc??''}">`; break;
+    case 'med': h += `<label>${t('name')}</label><input id="fName" value="${esc(d.name)}"><label>${t('dose')}</label><input id="fDose" value="${esc(d.dose)}">`; break;
+    case 'temp': h += `<label>${t('temp')} (${t('c')})</label><input id="fC" type="number" step="0.1" inputmode="decimal" value="${d.c??''}">`; break;
+    case 'note': h += `<label>${t('text')}</label><textarea id="fText">${esc(d.text)}</textarea>`; break;
+  }
+  return h;
+}
+function segVal(name){ return sheet.querySelector(`[data-seg="${name}"] .on`)?.dataset.v; }
+function readForm(type, base){
+  const v = id => $('#'+id)?.value?.trim() ?? '';
+  const n = id => { const x=parseFloat(v(id)); return isNaN(x)?undefined:x; };
+  const e = {...base, t:fromLocalInput(v('fT')), data:{}};
+  switch(type){
+    case 'breast': e.data={L:(n('fL')||0)*60, R:(n('fR')||0)*60}; if(!e.data.L&&!e.data.R) return null; e.end=e.t+(e.data.L+e.data.R)*1000; break;
+    case 'bottle': e.data={kind:segVal('kind'), ml:n('fMl')||0}; break;
+    case 'solids': e.data={food:v('fFood'), amount:v('fAmt'), reaction:v('fReac')}; if(!e.data.food) return null; break;
+    case 'sleep': e.end=fromLocalInput(v('fEnd')); if(e.end<=e.t) return null; break;
+    case 'diaper': e.data={kind:segVal('kind')}; break;
+    case 'pump': e.data={L:n('fPL')||0, R:n('fPR')||0, min:n('fMin')}; break;
+    case 'growth': e.data={w:n('fW'), h:n('fH'), hc:n('fHC')}; if(!e.data.w&&!e.data.h&&!e.data.hc) return null; break;
+    case 'med': e.data={name:v('fName'), dose:v('fDose')}; if(!e.data.name) return null; break;
+    case 'temp': e.data={c:n('fC')}; if(!e.data.c) return null; break;
+    case 'note': e.data={text:v('fText')}; if(!e.data.text) return null; break;
+  }
+  return e;
+}
+function bindSeg(){ sheet.querySelectorAll('[data-seg] button').forEach(b=>b.onclick=()=>{ b.parentNode.querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); }); }
+
+function openNew(type){
+  if(type==='breast') return openBreast();
+  if(type==='sleep'||type==='pump') return openSimpleTimer(type);
+  openSheet(`<h2>${bub(type)} ${typeName(type)}</h2>${formFields(type,{t:Date.now(),data:{}})}<button class="btn block" id="fSave">${t('save')}</button>`, () => {
+    bindSeg();
+    $('#fSave').onclick = () => { const e=readForm(type,{id:uid(),kind:'entry',type}); if(e){ put(e); toast(t('saved')); closeSheet(); } };
+  });
+}
+function openEdit(id){
+  const e = S.records[id]; if(!e) return;
+  openSheet(`<h2>${bub(e.type)} ${typeName(e.type)}</h2>${formFields(e.type,e)}
+    <div class="row" style="margin-top:16px"><button class="btn danger" id="fDel">${t('del')}</button><button class="btn" id="fSave">${t('save')}</button></div>`, () => {
+    bindSeg();
+    $('#fSave').onclick = () => { const n=readForm(e.type,{...e}); if(n){ put(n); toast(t('saved')); closeSheet(); } };
+    $('#fDel').onclick = () => { if(confirm(t('confirmDel'))){ put({...e, deleted:true}); toast(t('deleted')); closeSheet(); } };
+  });
+}
+
+// ---------- events ----------
+document.addEventListener('click', e => {
+  const n = e.target.closest('[data-new]'); if(n) return openNew(n.dataset.new);
+  const o = e.target.closest('[data-open]'); if(o){ const ty=o.dataset.open; return ty==='breast'?openBreast():openSimpleTimer(ty); }
+  const ed = e.target.closest('[data-edit]'); if(ed) return openEdit(ed.dataset.edit);
+  const tb = e.target.closest('.tabs button'); if(tb){ tab=tb.dataset.tab; render(); window.scrollTo(0,0); }
+});
+$('#langBtn').onclick = () => { S.settings.lang = S.settings.lang==='ar'?'en':'ar'; persist(); render(); };
+setInterval(() => { if(bg.hidden && (tab==='home')) renderHome(); }, 1000 * 15);
+setInterval(() => { // live clocks on home
+  if(tab!=='home') return; const tm=timers();
+  document.querySelectorAll('[data-live]').forEach(el=>{
+    const k=el.dataset.live;
+    if(k==='breast'&&tm.breast){ const b=breastTotals(); el.textContent=clock(b.L+b.R); }
+    else if((k==='sleep'||k==='pump')&&tm[k]) el.textContent=clock(Date.now()-tm[k].start);
+  });
+}, 1000);
+
+let toastT;
+function toast(msg){ const el=$('#toast'); el.textContent=msg; el.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>el.hidden=true,1600); }
+
+// ---------- backup ----------
+function exportData(){
+  const blob = new Blob([JSON.stringify({app:'baby-lana', v:1, exported:Date.now(), records:S.records},null,1)],{type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'baby-lana-'+dayKey(Date.now())+'.json'; a.click();
+}
+function importData(ev){
+  const f = ev.target.files[0]; if(!f) return;
+  f.text().then(txt => { const j=JSON.parse(txt); if(!j.records) throw 0;
+    for(const r of Object.values(j.records)){ const cur=S.records[r.id]; if(!cur || (r.updatedAt||0)>(cur.updatedAt||0)){ S.records[r.id]=r; S.dirty[r.id]=1; } }
+    persist(); scheduleSync(); toast(t('imported')); render();
+  }).catch(()=>alert('Invalid file'));
+}
+
+// ---------- family sync ----------
+function newCode(){
+  const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const r=crypto.getRandomValues(new Uint8Array(12));
+  return Array.from(r,x=>a[x%a.length]).join('').match(/.{4}/g).join('-');
+}
+function startFamily(code){
+  S.family = code; S.cursor = 0; for(const id in S.records) S.dirty[id]=1; persist(); sync(true).then(render);
+}
+let syncTimer=null, syncing=false;
+function scheduleSync(){ if(!S.family) return; clearTimeout(syncTimer); syncTimer=setTimeout(()=>sync(), 1200); }
+async function sync(manual){
+  if(!S.family || syncing) return; syncing = true;
+  try{
+    const changes = Object.keys(S.dirty).map(id=>S.records[id]).filter(Boolean);
+    const res = await fetch('/api/sync', {method:'POST', headers:{'content-type':'application/json'},
+      body: JSON.stringify({family:S.family, cursor:S.cursor, changes})});
+    if(!res.ok) throw new Error(res.status);
+    const j = await res.json();
+    for(const c of changes) if(S.records[c.id]?.updatedAt===c.updatedAt) delete S.dirty[c.id];
+    let changed = false;
+    for(const r of j.records){ const cur=S.records[r.id]; if(!cur || (r.updatedAt||0)>(cur.updatedAt||0)){ S.records[r.id]=r; changed=true; } }
+    S.cursor = j.cursor; S.lastSync = Date.now(); persist();
+    if((changed||manual) && bg.hidden) render();
+  }catch(e){ if(manual) toast(t('syncErr')); }
+  finally{ syncing=false; }
+}
+setInterval(()=>{ if(document.visibilityState==='visible') sync(); }, 20000);
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible'){ sync(); render(); } });
+
+// ---------- boot ----------
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+render(); sync();

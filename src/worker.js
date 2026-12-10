@@ -1,8 +1,10 @@
 // Baby Lana sync API: stores records per family code in D1. Static files are served from ./public.
 export default {
-  async fetch(req, env) {
+  async scheduled(ev, env, ctx) { ctx.waitUntil(cron(env)); },
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (url.pathname === '/api/sync' && req.method === 'POST') return sync(req, env);
+    if (url.pathname.startsWith('/api/push/')) return pushApi(req, env, url);
+    if (url.pathname === '/api/sync' && req.method === 'POST') return sync(req, env, ctx);
     if (url.pathname === '/api/ask' && req.method === 'POST') return ask(req, env);
     return env.ASSETS.fetch(req);
   }
@@ -13,17 +15,29 @@ async function ensureSchema(env) {
   if (ready) return;
   await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS records (family TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, srv INTEGER NOT NULL, PRIMARY KEY (family, id))'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_family_srv ON records (family, srv)')
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_family_srv ON records (family, srv)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, family TEXT NOT NULL, device TEXT, lang TEXT, tz INTEGER, sub TEXT NOT NULL, created INTEGER)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_subs_family ON subs (family)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)')
   ]);
   ready = true;
 }
-async function sync(req, env) {
+async function sync(req, env, ctx) {
   await ensureSchema(env);
   let b; try { b = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
   const fam = String(b.family || '');
   if (!/^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$/.test(fam)) return json({ error: 'bad family' }, 400);
   const changes = Array.isArray(b.changes) ? b.changes.slice(0, 2000) : [];
   const now = Date.now();
+  // detect brand-new, just-logged entries for partner / health notifications
+  const fresh = changes.filter(r => r && r.kind === 'entry' && !r.deleted && typeof r.id === 'string' && now - (Number(r.updatedAt) || 0) < 30 * 60000
+    && ['breast', 'bottle', 'solids', 'diaper', 'temp'].includes(r.type));
+  let newOnes = [];
+  if (fresh.length) {
+    const ph = fresh.map((_, i) => '?' + (i + 2)).join(',');
+    const { results: ex } = await env.DB.prepare(`SELECT id FROM records WHERE family=?1 AND id IN (${ph})`).bind(fam, ...fresh.map(r => r.id)).all();
+    const have = new Set(ex.map(r => r.id)); newOnes = fresh.filter(r => !have.has(r.id));
+  }
   const stmts = [];
   for (const r of changes) {
     if (!r || typeof r.id !== 'string' || r.id.length > 64) continue;
@@ -34,6 +48,7 @@ async function sync(req, env) {
        WHERE excluded.updated > records.updated`).bind(fam, r.id, data, Number(r.updatedAt) || 0, now));
   }
   if (stmts.length) await env.DB.batch(stmts);
+  if (newOnes.length && ctx) ctx.waitUntil(notifyNew(env, fam, String(b.device || ''), newOnes, new URL(req.url).origin));
   const cursor = Number(b.cursor) || 0;
   const { results } = await env.DB.prepare('SELECT data, srv FROM records WHERE family=?1 AND srv>?2 ORDER BY srv LIMIT 5000').bind(fam, cursor).all();
   const max = results.reduce((m, r) => Math.max(m, r.srv), cursor);
@@ -94,4 +109,169 @@ async function ask(req, env) {
     if (r.status === 400 || r.status === 401 || r.status === 403) break; // bad key: no point trying others
   }
   return json({ error: last }, 502);
+}
+
+// ================= Web Push (VAPID keys auto-generated and kept in D1) =================
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = str => { str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; return Uint8Array.from(atob(str), c => c.charCodeAt(0)); };
+const enc = new TextEncoder();
+const concat = (...a) => { const out = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of a) { out.set(x, o); o += x.length; } return out; };
+
+async function kvGet(env, k) { const r = await env.DB.prepare('SELECT v FROM kv WHERE k=?1').bind(k).first(); return r ? r.v : null; }
+async function kvSet(env, k, v) { await env.DB.prepare('INSERT INTO kv (k,v) VALUES (?1,?2) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, v).run(); }
+
+async function vapid(env) {
+  await ensureSchema(env);
+  let v = await kvGet(env, 'vapid');
+  if (!v) {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    const pub = b64u(await crypto.subtle.exportKey('raw', kp.publicKey));
+    v = JSON.stringify({ jwk, pub });
+    await env.DB.prepare('INSERT OR IGNORE INTO kv (k,v) VALUES (?1,?2)').bind('vapid', v).run();
+    v = await kvGet(env, 'vapid');
+  }
+  const o = JSON.parse(v);
+  o.key = await crypto.subtle.importKey('jwk', o.jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  return o;
+}
+async function hkdf(salt, ikm, info, len) {
+  const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, k, len * 8));
+}
+async function encryptPayload(sub, payload) {
+  const uaPub = unb64u(sub.keys.p256dh), auth = unb64u(sub.keys.auth);
+  const as = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', as.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', uaPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, as.privateKey, 256));
+  const ikm = await hkdf(auth, shared, concat(enc.encode('WebPush: info\0'), uaPub, asPub), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12);
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, concat(enc.encode(payload), new Uint8Array([2]))));
+  const rs = new Uint8Array([0, 0, 16, 0]);
+  return concat(salt, rs, new Uint8Array([asPub.length]), asPub, ct);
+}
+async function sendPush(env, v, row, msg, origin) {
+  const sub = JSON.parse(row.sub);
+  const aud = new URL(sub.endpoint).origin;
+  const head = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const body = b64u(enc.encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: origin || 'https://baby-lana.workers.dev' })));
+  const sig = b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, v.key, enc.encode(head + '.' + body)));
+  const r = await fetch(sub.endpoint, { method: 'POST', body: await encryptPayload(sub, JSON.stringify(msg)), headers: {
+    'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high',
+    Authorization: `vapid t=${head}.${body}.${sig}, k=${v.pub}` } });
+  if (r.status === 404 || r.status === 410) await env.DB.prepare('DELETE FROM subs WHERE endpoint=?1').bind(row.endpoint).run();
+  return r.status;
+}
+async function pushFamily(env, fam, build, { exceptDevice, origin } = {}) {
+  const { results } = await env.DB.prepare('SELECT * FROM subs WHERE family=?1').bind(fam).all();
+  if (!results.length) return [];
+  const v = await vapid(env); const out = [];
+  for (const row of results) {
+    if (exceptDevice && row.device === exceptDevice) continue;
+    const msg = build(row.lang === 'en' ? 'en' : 'ar'); if (!msg) continue;
+    try { out.push(await sendPush(env, v, row, msg, origin)); } catch (e) { out.push('err ' + e.message); }
+  }
+  return out;
+}
+async function getProfile(env, fam) {
+  const r = await env.DB.prepare("SELECT data FROM records WHERE family=?1 AND id='profile'").bind(fam).first();
+  try { return r ? JSON.parse(r.data) : {}; } catch { return {}; }
+}
+const PT = {
+  ar: { breast: 'رضاعة طبيعية', bottle: 'رضّاعة', solids: 'أكل صلب', diaper: 'حفاظ', wet: 'مبلل', dirty: 'براز', mixed: 'الاثنين', dry: 'ناشف', ml: 'مل', min: 'د', h: 'س',
+    logged: (n, what) => `تم تسجيل ${what} لـ ${n}`, fever: (n, c) => `🌡️ حرارة ${n} ${c}°`, feverBody: 'تم تسجيل حرارة مرتفعة. راقبوها وتواصلوا مع الطبيب إذا لزم.',
+    feverUrgent: 'عمرها أقل من ٣ شهور: تواصلوا مع الطبيب أو الطوارئ الحين.', next: n => `⏰ وقت رضعة ${n}`, nextBody: d => `آخر رضعة قبل ${d}`,
+    wet: (n, k) => `🧷 حفاظات ${n} المبللة قليلة`, wetBody: k => `${k} حفاظات مبللة بس في آخر ٢٤ ساعة. المعتاد ٦ أو أكثر، تأكدوا إنها ترضع كفاية.`, test: '✅ الإشعارات شغالة' },
+  en: { breast: 'Breastfeed', bottle: 'Bottle', solids: 'Solids', diaper: 'Diaper', wet: 'Wet', dirty: 'Dirty', mixed: 'Both', dry: 'Dry', ml: 'ml', min: 'm', h: 'h',
+    logged: (n, what) => `${what} logged for ${n}`, fever: (n, c) => `🌡️ ${n}: temperature ${c}°`, feverBody: 'High temperature logged. Keep watching and call the doctor if needed.',
+    feverUrgent: 'She is under 3 months: contact your doctor or ER now.', next: n => `⏰ Time to feed ${n}`, nextBody: d => `Last feed was ${d} ago`,
+    wet: n => `🧷 Few wet diapers for ${n}`, wetBody: k => `Only ${k} wet diapers in the last 24h. 6+ is typical; check she is feeding enough.`, test: '✅ Notifications are working' }
+};
+const fmtDur = (ms, L) => { const m = Math.round(ms / 60000); return m < 60 ? `${m}${L.min}` : `${Math.floor(m / 60)}${L.h} ${m % 60}${L.min}`; };
+const ageDays = p => { if (!p.birth) return 99; return Math.floor((Date.now() - Date.parse(p.birth + 'T00:00:00+03:00')) / 864e5); };
+
+async function notifyNew(env, fam, device, list, origin) {
+  const p = await getProfile(env, fam); const name = p.name || 'Lana';
+  for (const e of list) {
+    const d = e.data || {};
+    if (e.type === 'temp') {
+      const c = Number(d.c); if (!(c >= 38)) continue;
+      const urgent = ageDays(p) < 90;
+      await pushFamily(env, fam, l => ({ title: PT[l].fever(name, c), body: urgent ? PT[l].feverUrgent : PT[l].feverBody, tag: 'fever' }), { exceptDevice: device, origin });
+      continue;
+    }
+    await pushFamily(env, fam, l => {
+      const L = PT[l]; let det = '';
+      if (e.type === 'bottle') det = `${d.ml || 0} ${L.ml}`;
+      if (e.type === 'breast') det = [d.L && `${l === 'ar' ? 'يسار' : 'L'} ${Math.round(d.L / 60)}${L.min}`, d.R && `${l === 'ar' ? 'يمين' : 'R'} ${Math.round(d.R / 60)}${L.min}`].filter(Boolean).join(' · ');
+      if (e.type === 'diaper') det = L[d.kind] || '';
+      if (e.type === 'solids') det = d.food || '';
+      return { title: (e.type === 'diaper' ? '🧷 ' : '🍼 ') + L.logged(name, L[e.type]), body: det, tag: 'log-' + e.type };
+    }, { exceptDevice: device, origin });
+  }
+}
+
+async function cron(env) {
+  await ensureSchema(env);
+  const { results: fams } = await env.DB.prepare('SELECT family, MAX(tz) tz FROM subs GROUP BY family').all();
+  const now = Date.now();
+  for (const { family: fam, tz } of fams) {
+    try {
+      const p = await getProfile(env, fam); const name = p.name || 'Lana';
+      // 1) next-feed reminder (once per last feed)
+      const interval = Number(p.feedInterval) || 0;
+      const last = await env.DB.prepare(`SELECT id, json_extract(data,'$.t') t FROM records WHERE family=?1 AND json_extract(data,'$.kind')='entry'
+        AND json_extract(data,'$.type') IN ('breast','bottle','solids') AND COALESCE(json_extract(data,'$.deleted'),0)=0 ORDER BY t DESC LIMIT 1`).bind(fam).first();
+      const timers = await env.DB.prepare("SELECT data FROM records WHERE family=?1 AND id='timers'").bind(fam).first();
+      const feeding = timers && JSON.parse(timers.data).breast;
+      if (interval > 0 && last && !feeding && now >= last.t + interval * 3600e3 && now < last.t + (interval + 3) * 3600e3
+          && (await kvGet(env, 'nf:' + fam)) !== last.id) {
+        await kvSet(env, 'nf:' + fam, last.id);
+        await pushFamily(env, fam, l => ({ title: PT[l].next(name), body: PT[l].nextBody(fmtDur(now - last.t, PT[l])), tag: 'nextfeed' }));
+      }
+      // 2) low wet diapers: checked once a day at 8 PM local time
+      const local = new Date(now - (tz || -180) * 60000); // tz = getTimezoneOffset() (minutes, Riyadh = -180)
+      const today = local.toISOString().slice(0, 10);
+      if (local.getUTCHours() === 20 && ageDays(p) >= 6 && (await kvGet(env, 'wet:' + fam)) !== today) {
+        await kvSet(env, 'wet:' + fam, today);
+        const since = now - 864e5;
+        const first = await env.DB.prepare(`SELECT MIN(json_extract(data,'$.t')) t FROM records WHERE family=?1 AND json_extract(data,'$.kind')='entry'`).bind(fam).first();
+        const r = await env.DB.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN json_extract(data,'$.data.kind') IN ('wet','mixed') THEN 1 ELSE 0 END) w FROM records
+          WHERE family=?1 AND json_extract(data,'$.type')='diaper' AND COALESCE(json_extract(data,'$.deleted'),0)=0 AND json_extract(data,'$.t')>?2`).bind(fam, since).first();
+        if (first?.t && first.t < since && r.n > 0 && (r.w || 0) < 6)
+          await pushFamily(env, fam, l => ({ title: PT[l].wet(name), body: PT[l].wetBody(r.w || 0), tag: 'wet' }));
+      }
+    } catch (e) { console.log('cron', fam, e.message); }
+  }
+}
+
+async function pushApi(req, env, url) {
+  const v = await vapid(env);
+  if (url.pathname === '/api/push/key') return json({ key: v.pub });
+  let b; try { b = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
+  const fam = String(b.family || '');
+  if (!/^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$/.test(fam)) return json({ error: 'bad family' }, 400);
+  const sub = b.sub;
+  if (url.pathname === '/api/push/subscribe') {
+    if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) return json({ error: 'bad sub' }, 400);
+    await env.DB.prepare(`INSERT INTO subs (endpoint,family,device,lang,tz,sub,created) VALUES (?1,?2,?3,?4,?5,?6,?7)
+      ON CONFLICT(endpoint) DO UPDATE SET family=excluded.family, device=excluded.device, lang=excluded.lang, tz=excluded.tz, sub=excluded.sub`)
+      .bind(sub.endpoint, fam, String(b.device || ''), b.lang === 'en' ? 'en' : 'ar', Number(b.tz) || 0, JSON.stringify(sub), Date.now()).run();
+    return json({ ok: true });
+  }
+  if (url.pathname === '/api/push/unsubscribe') {
+    await env.DB.prepare('DELETE FROM subs WHERE endpoint=?1 AND family=?2').bind(String(b.endpoint || ''), fam).run();
+    return json({ ok: true });
+  }
+  if (url.pathname === '/api/push/test') {
+    const row = await env.DB.prepare('SELECT * FROM subs WHERE endpoint=?1 AND family=?2').bind(String(b.endpoint || ''), fam).first();
+    if (!row) return json({ error: 'not subscribed' }, 404);
+    const st = await sendPush(env, v, row, { title: PT[row.lang === 'en' ? 'en' : 'ar'].test, body: 'Baby Lana 👶🏻', tag: 'test' }, url.origin);
+    return json({ status: st }, st < 300 ? 200 : 502);
+  }
+  return json({ error: 'not found' }, 404);
 }

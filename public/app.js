@@ -35,6 +35,11 @@ const T = {
     sinceBirth:'من الولادة', total:'المجموع', sessions:'جلسات', avg:'المتوسط',
     edit:'تعديل', noGrowth:'سجّل أول قياس للوزن أو الطول.', addGrowth:'إضافة قياس',
     solidsLater:'قسم الأكل الصلب يظهر تلقائياً من عمر ٦ شهور.',
+    notif:'الإشعارات', notifOn:'الإشعارات مفعّلة على هذا الجوال', notifEnable:'تفعيل الإشعارات', notifTest:'إرسال إشعار تجريبي', notifOff:'إيقاف الإشعارات',
+    notifWhat:'بيوصلك: وقت الرضعة الجاية، لما أحد ثاني يسجل رضعة أو حفاظ، وتنبيهات الحرارة وقلة الحفاظات المبللة.',
+    notifInstall:'لازم تفتح التطبيق من أيقونته على الشاشة الرئيسية (مو من Safari) عشان تقدر تفعل الإشعارات.',
+    notifDenied:'الإشعارات مرفوضة. فعّلها من إعدادات الآيفون ← الإشعارات ← Baby Lana.', notifSent:'انرسل، بيوصلك خلال ثواني',
+    notifUnsupported:'هذا الجهاز ما يدعم الإشعارات. يحتاج iOS 16.4 أو أحدث.',
     clearChat:'مسح المحادثة', clearChatQ:'تبي تمسح المحادثة؟ أسئلة الطبيب المحفوظة بتبقى.',
     ask:'اسأل عن لانا', askSub:'مساعد ذكي يجاوب من سجلها', askPh:'اكتب سؤالك...', send:'إرسال',
     aiDisclaimer:'⚠️ هذا مساعد ذكي للمعلومات العامة وليس نصيحة طبية. في أي قلق أو طوارئ تواصل مع الطبيب مباشرة.',
@@ -82,6 +87,11 @@ const T = {
     sinceBirth:'since birth', total:'Total', sessions:'sessions', avg:'Average',
     edit:'Edit', noGrowth:'Add the first weight or height measurement.', addGrowth:'Add measurement',
     solidsLater:'Solids appear automatically from 6 months.',
+    notif:'Notifications', notifOn:'Notifications are on for this phone', notifEnable:'Enable notifications', notifTest:'Send test notification', notifOff:'Turn off notifications',
+    notifWhat:'You will get: next feed time, when someone else logs a feed or diaper, and alerts for fever and few wet diapers.',
+    notifInstall:'Open the app from its Home Screen icon (not Safari) to enable notifications.',
+    notifDenied:'Notifications are blocked. Enable them in iPhone Settings → Notifications → Baby Lana.', notifSent:'Sent, should arrive in seconds',
+    notifUnsupported:'This device does not support notifications. Needs iOS 16.4 or later.',
     clearChat:'Clear chat', clearChatQ:'Clear the chat? Saved doctor questions are kept.',
     ask:'Ask about Lana', askSub:'Smart assistant that reads her log', askPh:'Type your question...', send:'Send',
     aiDisclaimer:'⚠️ This assistant gives general information, not medical advice. For any concern or emergency, contact your doctor directly.',
@@ -124,6 +134,7 @@ const DEF = {
   }
 };
 let S = load();
+if(!S.device){ S.device = Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
 function load(){
   try{ const s = JSON.parse(localStorage.getItem(LS)); if(s && s.records) return Object.assign(structuredClone(DEF), s); }catch(e){}
   return structuredClone(DEF);
@@ -383,6 +394,7 @@ function renderSettings(){
       <button class="btn block" id="createFam">${t('createFamily')}</button>
       <button class="btn ghost block" id="joinFam" style="margin-top:8px">${t('joinFamily')}</button>`}
     </div>
+    <h2>🔔 ${t('notif')}</h2><div class="card" id="notifCard">${notifCardHtml()}</div>
     <h2>📲 ${t('install')}</h2><div class="card small">${t('installSteps')}</div>
     <h2>💾 ${t('backup')}</h2>
     <div class="card"><button class="list-btn" id="exp">${t('exportData')}<span>⬇️</span></button>
@@ -391,14 +403,15 @@ function renderSettings(){
   const saveP = () => { const r={...profile(), name:$('#sName').value.trim()||'Lana', birth:$('#sBirth').value, feedInterval:parseFloat($('#sInt').value)||0}; put(r); $('#babyName').textContent=r.name; $('#babyAge').textContent=ageText(); };
   ['#sName','#sBirth','#sInt'].forEach(s=>$(s).addEventListener('change', saveP));
   $('#sAll').onchange = e => { S.settings.showAll = e.target.checked; persist(); render(); };
-  document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{ S.settings.lang=b.dataset.lang; persist(); render(); });
+  document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{ S.settings.lang=b.dataset.lang; persist(); render(); refreshPush(); });
   if(fam){
     $('#syncNow').onclick = () => sync(true);
-    $('#leave').onclick = () => { if(confirm(t('leave')+'?')){ S.family=null; S.cursor=0; persist(); render(); } };
+    $('#leave').onclick = () => { if(confirm(t('leave')+'?')){ currentSub().then(sub=>{ if(sub){ fetch('/api/push/unsubscribe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({family:S.family, endpoint:sub.endpoint})}).finally(()=>sub.unsubscribe()); } }).catch(()=>{}).finally(()=>{ S.family=null; S.cursor=0; pushSub=null; persist(); render(); }); } };
   } else {
     $('#createFam').onclick = () => { const c=newCode(); startFamily(c); };
     $('#joinFam').onclick = () => { const c=(prompt(t('enterCode'))||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,''); if(c.length>=8) startFamily(c.match(/.{1,4}/g).join('-')); };
   }
+  bindNotif();
   $('#exp').onclick = exportData;
   $('#imp').onchange = importData;
 }
@@ -608,7 +621,7 @@ document.addEventListener('click', e => {
   const ed = e.target.closest('[data-edit]'); if(ed) return openEdit(ed.dataset.edit);
   const tb = e.target.closest('.tabs button'); if(tb){ tab=tb.dataset.tab; render(); window.scrollTo(0,0); }
 });
-$('#langBtn').onclick = () => { S.settings.lang = S.settings.lang==='ar'?'en':'ar'; persist(); render(); };
+$('#langBtn').onclick = () => { S.settings.lang = S.settings.lang==='ar'?'en':'ar'; persist(); render(); refreshPush(); };
 setInterval(() => { if(bg.hidden && (tab==='home')) renderHome(); }, 1000 * 15);
 setInterval(() => { // live clocks on home
   if(tab!=='home') return; const tm=timers();
@@ -641,7 +654,7 @@ function newCode(){
   return Array.from(r,x=>a[x%a.length]).join('').match(/.{4}/g).join('-');
 }
 function startFamily(code){
-  S.family = code; S.cursor = 0; for(const id in S.records) S.dirty[id]=1; persist(); sync(true).then(render);
+  S.family = code; S.cursor = 0; for(const id in S.records) S.dirty[id]=1; persist(); sync(true).then(()=>{ render(); refreshPush(); });
 }
 let syncTimer=null, syncing=false;
 function scheduleSync(){ if(!S.family) return; clearTimeout(syncTimer); syncTimer=setTimeout(()=>sync(), 1200); }
@@ -650,7 +663,7 @@ async function sync(manual){
   try{
     const changes = Object.keys(S.dirty).map(id=>S.records[id]).filter(Boolean);
     const res = await fetch('/api/sync', {method:'POST', headers:{'content-type':'application/json'},
-      body: JSON.stringify({family:S.family, cursor:S.cursor, changes})});
+      body: JSON.stringify({family:S.family, device:S.device, cursor:S.cursor, changes})});
     if(!res.ok) throw new Error(res.status);
     const j = await res.json();
     for(const c of changes) if(S.records[c.id]?.updatedAt===c.updatedAt) delete S.dirty[c.id];
@@ -785,7 +798,53 @@ function openDocQs(){
   });
 }
 
+// ---------- push notifications ----------
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+let pushSub = null;
+async function currentSub(){ if(!pushSupported()) return null; const r = await navigator.serviceWorker.ready; return r.pushManager.getSubscription(); }
+function notifCardHtml(){
+  if(!S.family) return `<div class="small muted">${t('aiNeedsSync')}</div>`;
+  if(!pushSupported()) return `<div class="small muted">${isIOS && !isStandalone() ? t('notifInstall') : t('notifUnsupported')}</div>`;
+  if(Notification.permission==='denied') return `<div class="small">${t('notifDenied')}</div>`;
+  if(pushSub) return `<div><b>✅ ${t('notifOn')}</b></div><div class="small muted" style="margin-top:6px">${t('notifWhat')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="nTest">${t('notifTest')}</button><button class="btn ghost" id="nOff">${t('notifOff')}</button></div>`;
+  return `<div class="small muted">${t('notifWhat')}</div><button class="btn block" id="nOn">🔔 ${t('notifEnable')}</button>`;
+}
+function redrawNotif(){ const c=$('#notifCard'); if(c){ c.innerHTML=notifCardHtml(); bindNotif(); } }
+async function subscribePush(){
+  const reg = await navigator.serviceWorker.ready;
+  const {key} = await (await fetch('/api/push/key')).json();
+  let sub = await reg.pushManager.getSubscription();
+  if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-key.length%4)%4)), c=>c.charCodeAt(0))});
+  await fetch('/api/push/subscribe', {method:'POST', headers:{'content-type':'application/json'},
+    body: JSON.stringify({family:S.family, device:S.device, lang:S.settings.lang, tz:new Date().getTimezoneOffset(), sub:sub.toJSON()})});
+  return sub;
+}
+function bindNotif(){
+  const on=$('#nOn'), off=$('#nOff'), test=$('#nTest');
+  if(on) on.onclick = async () => {
+    try{ const perm = await Notification.requestPermission(); if(perm!=='granted'){ redrawNotif(); return; }
+      pushSub = await subscribePush(); redrawNotif(); }
+    catch(e){ toast(t('aiErr')); }
+  };
+  if(off) off.onclick = async () => {
+    const sub = await currentSub(); if(sub){ fetch('/api/push/unsubscribe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({family:S.family, endpoint:sub.endpoint})}); await sub.unsubscribe(); }
+    pushSub=null; redrawNotif();
+  };
+  if(test) test.onclick = async () => {
+    const sub = await currentSub(); if(!sub) return;
+    const r = await fetch('/api/push/test',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({family:S.family, endpoint:sub.endpoint})});
+    toast(r.ok ? t('notifSent') : t('aiErr'));
+  };
+}
+async function refreshPush(){ // keep server copy (language, family, timezone) current
+  try{ pushSub = await currentSub(); if(pushSub && S.family && Notification.permission==='granted') await subscribePush(); }catch(e){}
+  if(tab==='settings') redrawNotif();
+}
+
 // ---------- boot ----------
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
-render(); sync().then(()=>morningSummary());
+persist(); render(); sync().then(()=>morningSummary()); refreshPush();
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') setTimeout(()=>morningSummary(), 3000); });

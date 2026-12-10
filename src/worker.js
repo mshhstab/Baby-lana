@@ -183,11 +183,11 @@ async function getProfile(env, fam) {
 }
 const PT = {
   ar: { breast: 'رضاعة طبيعية', bottle: 'رضّاعة', solids: 'أكل صلب', diaper: 'حفاظ', wet: 'مبلل', dirty: 'براز', mixed: 'الاثنين', dry: 'ناشف', ml: 'مل', min: 'د', h: 'س',
-    logged: (n, what) => `تم تسجيل ${what} لـ ${n}`, fever: (n, c) => `🌡️ حرارة ${n} ${c}°`, feverBody: 'تم تسجيل حرارة مرتفعة. راقبوها وتواصلوا مع الطبيب إذا لزم.',
+    logged: (n, what, by) => by ? `${by==='dad'?'بابا سجّل':by==='mom'?'ماما سجّلت':by+' سجّل'} ${what}` : `تم تسجيل ${what} لـ ${n}`, fever: (n, c) => `🌡️ حرارة ${n} ${c}°`, feverBody: 'تم تسجيل حرارة مرتفعة. راقبوها وتواصلوا مع الطبيب إذا لزم.',
     feverUrgent: 'عمرها أقل من ٣ شهور: تواصلوا مع الطبيب أو الطوارئ الحين.', next: n => `⏰ وقت رضعة ${n}`, nextBody: d => `آخر رضعة قبل ${d}`,
     wet: (n, k) => `🧷 حفاظات ${n} المبللة قليلة`, wetBody: k => `${k} حفاظات مبللة بس في آخر ٢٤ ساعة. المعتاد ٦ أو أكثر، تأكدوا إنها ترضع كفاية.`, test: '✅ الإشعارات شغالة' },
   en: { breast: 'Breastfeed', bottle: 'Bottle', solids: 'Solids', diaper: 'Diaper', wet: 'Wet', dirty: 'Dirty', mixed: 'Both', dry: 'Dry', ml: 'ml', min: 'm', h: 'h',
-    logged: (n, what) => `${what} logged for ${n}`, fever: (n, c) => `🌡️ ${n}: temperature ${c}°`, feverBody: 'High temperature logged. Keep watching and call the doctor if needed.',
+    logged: (n, what, by) => by ? `${by==='dad'?'Dad':by==='mom'?'Mom':by} logged ${what}` : `${what} logged for ${n}`, fever: (n, c) => `🌡️ ${n}: temperature ${c}°`, feverBody: 'High temperature logged. Keep watching and call the doctor if needed.',
     feverUrgent: 'She is under 3 months: contact your doctor or ER now.', next: n => `⏰ Time to feed ${n}`, nextBody: d => `Last feed was ${d} ago`,
     wet: n => `🧷 Few wet diapers for ${n}`, wetBody: k => `Only ${k} wet diapers in the last 24h. 6+ is typical; check she is feeding enough.`, test: '✅ Notifications are working' }
 };
@@ -210,7 +210,7 @@ async function notifyNew(env, fam, device, list, origin) {
       if (e.type === 'breast') det = [d.L && `${l === 'ar' ? 'يسار' : 'L'} ${Math.round(d.L / 60)}${L.min}`, d.R && `${l === 'ar' ? 'يمين' : 'R'} ${Math.round(d.R / 60)}${L.min}`].filter(Boolean).join(' · ');
       if (e.type === 'diaper') det = L[d.kind] || '';
       if (e.type === 'solids') det = d.food || '';
-      return { title: (e.type === 'diaper' ? '🧷 ' : '🍼 ') + L.logged(name, L[e.type]), body: det, tag: 'log-' + e.type };
+      return { title: (e.type === 'diaper' ? '🧷 ' : '🍼 ') + L.logged(name, L[e.type], typeof e.by === 'string' ? e.by.slice(0, 20) : ''), body: det, tag: 'log-' + e.type };
     }, { exceptDevice: device, origin });
   }
 }

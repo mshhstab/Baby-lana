@@ -40,6 +40,7 @@ const T = {
     notifInstall:'لازم تفتح التطبيق من أيقونته على الشاشة الرئيسية (مو من Safari) عشان تقدر تفعل الإشعارات.',
     notifDenied:'الإشعارات مرفوضة. فعّلها من إعدادات الآيفون ← الإشعارات ← Baby Lana.', notifSent:'انرسل، بيوصلك خلال ثواني',
     notifUnsupported:'هذا الجهاز ما يدعم الإشعارات. يحتاج iOS 16.4 أو أحدث.',
+    whoTitle:'مين يستخدم هذا الجوال؟', whoSub:'يظهر اسمك جنب كل شي تسجله، وفي الإشعارات اللي توصل للطرف الثاني.', dad:'بابا', mom:'ماما', otherWho:'اسم ثاني', whoPrompt:'اكتب الاسم (مثلاً: جدة، مربية)',
     clearChat:'مسح المحادثة', clearChatQ:'تبي تمسح المحادثة؟ أسئلة الطبيب المحفوظة بتبقى.',
     ask:'اسأل عن لانا', askSub:'مساعد ذكي يجاوب من سجلها', askPh:'اكتب سؤالك...', send:'إرسال',
     aiDisclaimer:'⚠️ هذا مساعد ذكي للمعلومات العامة وليس نصيحة طبية. في أي قلق أو طوارئ تواصل مع الطبيب مباشرة.',
@@ -92,6 +93,7 @@ const T = {
     notifInstall:'Open the app from its Home Screen icon (not Safari) to enable notifications.',
     notifDenied:'Notifications are blocked. Enable them in iPhone Settings → Notifications → Baby Lana.', notifSent:'Sent, should arrive in seconds',
     notifUnsupported:'This device does not support notifications. Needs iOS 16.4 or later.',
+    whoTitle:'Who uses this phone?', whoSub:'Your name shows next to everything you log, and in notifications to the other phone.', dad:'Dad', mom:'Mom', otherWho:'Other name', whoPrompt:'Enter a name (e.g. Grandma, Nanny)',
     clearChat:'Clear chat', clearChatQ:'Clear the chat? Saved doctor questions are kept.',
     ask:'Ask about Lana', askSub:'Smart assistant that reads her log', askPh:'Type your question...', send:'Send',
     aiDisclaimer:'⚠️ This assistant gives general information, not medical advice. For any concern or emergency, contact your doctor directly.',
@@ -148,6 +150,7 @@ const entries = () => Object.values(S.records).filter(r => r.kind==='entry' && !
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 
 function put(rec){
+  if(rec.kind==='entry' && !rec.by && S.settings.who) rec.by = S.settings.who;
   rec.updatedAt = Date.now();
   S.records[rec.id] = rec; S.dirty[rec.id] = 1; persist(); scheduleSync();
 }
@@ -311,7 +314,7 @@ function renderTimeline(){
     <div class="day"><h3>${dayLabel(k)}</h3><div class="card" style="padding:4px 12px">
       ${arr.map(e=>`<button class="item" style="width:100%;text-align:start" data-edit="${e.id}">${bub(e.type)}
         <div class="grow"><div class="ttl">${typeName(e.type)}</div><div class="det">${esc(summary(e))}</div></div>
-        <div class="tm">${hm(e.t)}</div></button>`).join('')}
+        <div class="tm" style="text-align:end">${hm(e.t)}${e.by?`<div class="small" style="direction:auto">${esc(whoName(e.by))}</div>`:''}</div></button>`).join('')}
     </div></div>`).join('');
 }
 
@@ -372,6 +375,10 @@ function renderSettings(){
   const p = profile();
   const fam = S.family;
   view.innerHTML = `
+    <h2>👤 ${t('whoTitle')}</h2>
+    <div class="card"><div class="small muted">${t('whoSub')}</div>
+      <div class="seg" style="margin-top:10px">${['dad','mom'].map(k=>`<button data-who="${k}" class="${S.settings.who===k?'on':''}">${t(k)}</button>`).join('')}
+      <button data-who="other" class="${S.settings.who&&!['dad','mom'].includes(S.settings.who)?'on':''}">${S.settings.who&&!['dad','mom'].includes(S.settings.who)?esc(S.settings.who):t('otherWho')}</button></div></div>
     <h2>${t('baby')}</h2>
     <div class="card">
       <label>${t('babyName')}</label><input id="sName" value="${esc(p.name)}">
@@ -411,6 +418,7 @@ function renderSettings(){
     $('#createFam').onclick = () => { const c=newCode(); startFamily(c); };
     $('#joinFam').onclick = () => { const c=(prompt(t('enterCode'))||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,''); if(c.length>=8) startFamily(c.match(/.{1,4}/g).join('-')); };
   }
+  bindWho(view);
   bindNotif();
   $('#exp').onclick = exportData;
   $('#imp').onchange = importData;
@@ -654,7 +662,7 @@ function newCode(){
   return Array.from(r,x=>a[x%a.length]).join('').match(/.{4}/g).join('-');
 }
 function startFamily(code){
-  S.family = code; S.cursor = 0; for(const id in S.records) S.dirty[id]=1; persist(); sync(true).then(()=>{ render(); refreshPush(); });
+  S.family = code; S.cursor = 0; for(const id in S.records) S.dirty[id]=1; persist(); sync(true).then(()=>{ render(); refreshPush(); askWho(); });
 }
 let syncTimer=null, syncing=false;
 function scheduleSync(){ if(!S.family) return; clearTimeout(syncTimer); syncTimer=setTimeout(()=>sync(), 1200); }
@@ -819,7 +827,7 @@ async function subscribePush(){
   let sub = await reg.pushManager.getSubscription();
   if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-key.length%4)%4)), c=>c.charCodeAt(0))});
   await fetch('/api/push/subscribe', {method:'POST', headers:{'content-type':'application/json'},
-    body: JSON.stringify({family:S.family, device:S.device, lang:S.settings.lang, tz:new Date().getTimezoneOffset(), sub:sub.toJSON()})});
+    body: JSON.stringify({family:S.family, device:S.device, who:S.settings.who||'', lang:S.settings.lang, tz:new Date().getTimezoneOffset(), sub:sub.toJSON()})});
   return sub;
 }
 function bindNotif(){
@@ -844,7 +852,25 @@ async function refreshPush(){ // keep server copy (language, family, timezone) c
   if(tab==='settings') redrawNotif();
 }
 
+// ---------- who logged it ----------
+const whoName = w => (w==='dad'||w==='mom') ? t(w) : w;
+function setWho(w){ S.settings.who = w; persist(); refreshPush(); }
+function bindWho(root){
+  root.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{
+    let w = b.dataset.who;
+    if(w==='other'){ w=(prompt(t('whoPrompt'), S.settings.who&&!['dad','mom'].includes(S.settings.who)?S.settings.who:'')||'').trim().slice(0,20); if(!w) return; }
+    setWho(w);
+    if(!bg.hidden && sheet.querySelector('[data-who]')) closeSheet(); else render();
+  });
+}
+function askWho(){
+  if(S.settings.who || !bg.hidden) return;
+  openSheet(`<h2>👤 ${t('whoTitle')}</h2><div class="small muted">${t('whoSub')}</div>
+    <div class="row" style="margin-top:16px"><button class="btn" data-who="dad" style="padding:16px">👨 ${t('dad')}</button><button class="btn" data-who="mom" style="padding:16px">👩 ${t('mom')}</button></div>
+    <button class="btn ghost block" data-who="other">${t('otherWho')}</button>`, () => bindWho(sheet));
+}
+
 // ---------- boot ----------
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
-persist(); render(); sync().then(()=>morningSummary()); refreshPush();
+persist(); render(); sync().then(()=>{ morningSummary(); if(S.family) askWho(); }); refreshPush();
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') setTimeout(()=>morningSummary(), 3000); });

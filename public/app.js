@@ -35,6 +35,7 @@ const T = {
     sinceBirth:'من الولادة', total:'المجموع', sessions:'جلسات', avg:'المتوسط',
     edit:'تعديل', noGrowth:'سجّل أول قياس للوزن أو الطول.', addGrowth:'إضافة قياس',
     solidsLater:'قسم الأكل الصلب يظهر تلقائياً من عمر ٦ شهور.',
+    tummy:'وقت البطن', tummyGoal:'هدف اليوم', tummyDone:'خلصت اليوم', tummySession:'الجلسة المقترحة', tummyReached:'خلصت الجلسة المقترحة 👏', tip:'نصيحة', soundNote:'بيطلع صوت تنبيه لما تخلص الجلسة المقترحة. خلّ الجوال مو على الصامت.',
   },
   en: {
     home:'Home', timeline:'Log', stats:'Stats', growth:'Growth', settings:'Settings',
@@ -68,6 +69,7 @@ const T = {
     sinceBirth:'since birth', total:'Total', sessions:'sessions', avg:'Average',
     edit:'Edit', noGrowth:'Add the first weight or height measurement.', addGrowth:'Add measurement',
     solidsLater:'Solids appear automatically from 6 months.',
+    tummy:'Tummy time', tummyGoal:"Today's goal", tummyDone:'Done today', tummySession:'Suggested session', tummyReached:'Suggested session done 👏', tip:'Tip', soundNote:'A chime plays when the suggested session ends. Keep the phone off silent.',
   }
 };
 
@@ -78,6 +80,7 @@ const TYPES = {
   sleep:{ic:'😴', col:'--sleep'},
   diaper:{ic:'🧷', col:'--diaper'},
   pump:{ic:'🫙', col:'--pump'},
+  tummy:{ic:'🐢', col:'--diaper', maxMonths:9},
   growth:{ic:'📏', col:'--growth'},
   med:{ic:'💊', col:'--med'},
   temp:{ic:'🌡️', col:'--temp'},
@@ -91,7 +94,7 @@ const DEF = {
   family:null, cursor:0, lastSync:0, dirty:{},
   records:{
     profile:{id:'profile', kind:'profile', name:'Lana', birth:'2026-12-03', feedInterval:2.5, updatedAt:0},
-    timers:{id:'timers', kind:'timers', breast:null, sleep:null, pump:null, updatedAt:0},
+    timers:{id:'timers', kind:'timers', breast:null, sleep:null, pump:null, tummy:null, updatedAt:0},
   }
 };
 let S = load();
@@ -146,8 +149,9 @@ function ageText(){
   return Math.floor(a.months/12)+' '+t('years')+(a.months%12?' '+(a.months%12)+' '+t('months'):'');
 }
 function typeVisible(type){
-  const mm = TYPES[type].minMonths; if(!mm || S.settings.showAll) return true;
-  const a = ageParts(); return a ? a.months >= mm : true;
+  const {minMonths:mm, maxMonths:mx} = TYPES[type]; if((!mm && !mx) || S.settings.showAll) return true;
+  const a = ageParts(); if(!a) return true;
+  return (!mm || a.months >= mm) && (!mx || a.months < mx);
 }
 
 function summary(e){
@@ -163,6 +167,7 @@ function summary(e){
     case 'med': return [d.name, d.dose].filter(Boolean).join(' · ');
     case 'temp': return (d.c||'')+' '+t('c');
     case 'note': return d.text||'';
+    case 'tummy': return e.end ? dur(e.end-e.t) : '';
   }
   return '';
 }
@@ -212,9 +217,10 @@ function renderHome(){
   let act = '';
   if(tm.breast){ const b=breastTotals(); act += timerRow('breast', `${t('left')} ${clock(b.L)} · ${t('right')} ${clock(b.R)}`, clock(b.L+b.R), 'breast'); }
   if(tm.sleep) act += timerRow('sleep', hm(tm.sleep.start), clock(Date.now()-tm.sleep.start), 'sleep');
+  if(tm.tummy) act += timerRow('tummy', hm(tm.tummy.start), clock(Date.now()-tm.tummy.start), 'tummy');
   if(tm.pump) act += timerRow('pump', hm(tm.pump.start), clock(Date.now()-tm.pump.start), 'pump');
 
-  const quick = ['breast','bottle','solids','sleep','diaper','pump','med','temp','note','growth'].filter(typeVisible);
+  const quick = ['breast','bottle','solids','sleep','diaper','tummy','pump','med','temp','note','growth'].filter(typeVisible);
   view.innerHTML = `
     <div class="since">
       <div class="card"><div class="ic">🍼</div><div class="v">${lastFeed?ago(lastFeed.t):t('none')}</div><div class="k">${t('lastFeed')}</div></div>
@@ -424,15 +430,65 @@ function openBreast(){
   draw();
 }
 
-function openSimpleTimer(type){ // sleep / pump
+// ---------- tummy time (age-based goal, suggested session, tips) ----------
+function tummyPlan(){
+  const a = ageParts() || {days:0, months:0};
+  const d = a.days, m = a.months;
+  if(d < 14) return {goal:10, session:3, tip:0};
+  if(m < 1)  return {goal:15, session:4, tip:0};
+  if(m < 2)  return {goal:25, session:5, tip:1};
+  if(m < 3)  return {goal:45, session:10, tip:2};
+  if(m < 6)  return {goal:60, session:15, tip:3};
+  return {goal:60, session:20, tip:4};
+}
+const TUMMY_TIPS = {
+  ar:[
+    'ابدأ على صدرك وأنت مستلقي، أو على ركبتك. جلسات قصيرة ٢-٣ مرات باليوم وهي صاحية وبعد الرضعة بنص ساعة.',
+    'حط فوطة ملفوفة تحت صدرها وخلّ وجهك قريب منها. كلّمها وغنّ لها عشان ترفع راسها.',
+    'حط مراية أطفال أو ألعاب ملونة قدامها. حرّك اللعبة يمين ويسار عشان تحرك راسها.',
+    'حط الألعاب بعيد شوي عشان تمد يدها وتتسند على ذراعها. هذا يجهزها للتقلب والزحف.',
+    'شجعها توصل للألعاب وتلف حولها. وقت البطن الحين يساعدها على الحبو.',
+  ],
+  en:[
+    'Start on your chest while you recline, or across your lap. Short sessions 2–3 times a day while awake, about 30 min after a feed.',
+    'Roll a small towel under her chest and keep your face close. Talk and sing so she lifts her head.',
+    'Put a baby mirror or bright toys in front of her. Move a toy side to side so she turns her head.',
+    'Place toys a little out of reach so she reaches and pushes up on her arms. This prepares her for rolling and crawling.',
+    'Encourage her to reach and pivot toward toys. Tummy time now builds up to crawling.',
+  ]
+};
+function tummyToday(){
+  const k=dayKey(Date.now()); let ms=0;
+  for(const e of entries()) if(e.type==='tummy' && dayKey(e.t)===k) ms += (e.end||e.t)-e.t;
+  return Math.round(ms/60000);
+}
+let audioCtx=null;
+function unlockAudio(){ try{ audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)(); audioCtx.resume(); }catch(e){} }
+function chime(){
+  if(!audioCtx) return;
+  [0,0.25,0.5].forEach((dt,i)=>{ const o=audioCtx.createOscillator(), g=audioCtx.createGain(); o.type='sine'; o.frequency.value=[880,1047,1319][i];
+    const t0=audioCtx.currentTime+dt; g.gain.setValueAtTime(0.0001,t0); g.gain.exponentialRampToValueAtTime(0.35,t0+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t0+0.6);
+    o.connect(g).connect(audioCtx.destination); o.start(t0); o.stop(t0+0.65); });
+  if(navigator.vibrate) navigator.vibrate([200,100,200]);
+}
+function tummyInfo(){
+  const p=tummyPlan();
+  return `<div class="card" style="margin:8px 0;background:var(--bg)">
+    <div class="row small"><div><span class="muted">${t('tummyGoal')}</span><br><b>${p.goal} ${t('min')}</b></div>
+    <div><span class="muted">${t('tummyDone')}</span><br><b>${tummyToday()} ${t('min')}</b></div>
+    <div><span class="muted">${t('tummySession')}</span><br><b>${p.session} ${t('min')}</b></div></div>
+    <div class="small" style="margin-top:10px">💡 ${TUMMY_TIPS[S.settings.lang][p.tip]}</div></div>`;
+}
+
+function openSimpleTimer(type){ // sleep / pump / tummy
   const cur = timers()[type];
   if(!cur){
-    openSheet(`<h2>${bub(type)} ${typeName(type)}</h2>
+    openSheet(`<h2>${bub(type)} ${typeName(type)}</h2>${type==='tummy'?tummyInfo()+`<div class="small muted">${t('soundNote')}</div>`:''}
       <button class="btn block" id="tStart">▶︎ ${t('start')}</button>
       <div class="muted small" style="text-align:center;margin-top:16px">— ${t('save')} —</div>
       ${formFields(type, {t:Date.now(), end: type==='sleep'?Date.now():undefined, data:{}})}
       <button class="btn ghost block" id="fSave">${t('save')}</button>`, () => {
-      $('#tStart').onclick = () => { setTimers({[type]:{start:Date.now()}}); closeSheet(); };
+      $('#tStart').onclick = () => { if(type==='tummy'){ unlockAudio(); setTimers({[type]:{start:Date.now()}}); return openSimpleTimer(type); } setTimers({[type]:{start:Date.now()}}); closeSheet(); };
       $('#fSave').onclick = () => { const e=readForm(type,{id:uid(),kind:'entry',type}); if(e){ put(e); toast(t('saved')); closeSheet(); } };
     });
     return;
@@ -440,6 +496,7 @@ function openSimpleTimer(type){ // sleep / pump
   openSheet(`<h2>${bub(type)} ${typeName(type)}</h2>
     <div style="text-align:center;font-size:44px;font-weight:800;margin:18px 0" class="ltr" id="tClk">${clock(Date.now()-cur.start)}</div>
     <div class="muted small" style="text-align:center">${t('start')}: ${hm(cur.start)}</div>
+    ${type==='tummy'?`<div id="tReach" class="small" style="text-align:center;font-weight:700;margin-top:6px"></div>`+tummyInfo():''}
     ${type==='pump'?`<div class="row"><div><label>${t('leftMl')}</label><input id="pL" type="number" inputmode="numeric"></div><div><label>${t('rightMl')}</label><input id="pR" type="number" inputmode="numeric"></div></div>`:''}
     <div class="row" style="margin-top:16px"><button class="btn ghost" id="tDis">${t('discard')}</button><button class="btn" id="tStop">■ ${t('finish')}</button></div>`, () => {
     $('#tDis').onclick = () => { setTimers({[type]:null}); closeSheet(); };
@@ -450,7 +507,10 @@ function openSimpleTimer(type){ // sleep / pump
       setTimers({[type]:null}); toast(t('saved')); closeSheet();
     };
   });
-  clearInterval(sheetTick); sheetTick = setInterval(()=>{ const el=$('#tClk'); if(el) el.textContent=clock(Date.now()-cur.start); },1000);
+  clearInterval(sheetTick);
+  const sess = type==='tummy' ? tummyPlan().session*60000 : 0; let rang = Date.now()-cur.start >= sess;
+  sheetTick = setInterval(()=>{ const el=$('#tClk'); const el2=Date.now()-cur.start; if(el) el.textContent=clock(el2);
+    if(sess && el2>=sess){ const r=$('#tReach'); if(r) r.textContent=t('tummyReached'); if(!rang){ rang=true; chime(); } } },1000);
 }
 
 function seg(name, opts, val){
@@ -462,6 +522,7 @@ function formFields(type, e){
     case 'breast': h += `<div class="row"><div><label>${t('left')} (${t('min')})</label><input id="fL" type="number" inputmode="numeric" value="${d.L?Math.round(d.L/60):''}"></div><div><label>${t('right')} (${t('min')})</label><input id="fR" type="number" inputmode="numeric" value="${d.R?Math.round(d.R/60):''}"></div></div>`; break;
     case 'bottle': h += `<label>${t('kind')}</label>${seg('kind',['formula','breastmilk'],d.kind||'formula')}<label>${t('amount')} (${t('ml')})</label><input id="fMl" type="number" inputmode="numeric" value="${d.ml??''}">`; break;
     case 'solids': h += `<label>${t('food')}</label><input id="fFood" value="${esc(d.food)}"><label>${t('amount')}</label><input id="fAmt" value="${esc(d.amount)}"><label>${t('reaction')}</label><input id="fReac" value="${esc(d.reaction)}">`; break;
+    case 'tummy': h += `<label>${t('duration')}</label><input id="fMin" type="number" inputmode="numeric" value="${e.end?Math.round((e.end-e.t)/60000):''}">`; break;
     case 'sleep': h += `<label>${t('endTime')}</label><input type="datetime-local" id="fEnd" value="${toLocalInput(e.end||Date.now())}">`; break;
     case 'diaper': h += `<label>${t('kind')}</label>${seg('kind',['wet','dirty','mixed','dry'],d.kind||'wet')}`; break;
     case 'pump': h += `<div class="row"><div><label>${t('leftMl')}</label><input id="fPL" type="number" inputmode="numeric" value="${d.L??''}"></div><div><label>${t('rightMl')}</label><input id="fPR" type="number" inputmode="numeric" value="${d.R??''}"></div></div><label>${t('duration')}</label><input id="fMin" type="number" inputmode="numeric" value="${d.min??''}">`; break;
@@ -481,6 +542,7 @@ function readForm(type, base){
     case 'breast': e.data={L:(n('fL')||0)*60, R:(n('fR')||0)*60}; if(!e.data.L&&!e.data.R) return null; e.end=e.t+(e.data.L+e.data.R)*1000; break;
     case 'bottle': e.data={kind:segVal('kind'), ml:n('fMl')||0}; break;
     case 'solids': e.data={food:v('fFood'), amount:v('fAmt'), reaction:v('fReac')}; if(!e.data.food) return null; break;
+    case 'tummy': { const m=n('fMin'); if(!m) return null; e.end=e.t+m*60000; break; }
     case 'sleep': e.end=fromLocalInput(v('fEnd')); if(e.end<=e.t) return null; break;
     case 'diaper': e.data={kind:segVal('kind')}; break;
     case 'pump': e.data={L:n('fPL')||0, R:n('fPR')||0, min:n('fMin')}; break;
@@ -495,7 +557,7 @@ function bindSeg(){ sheet.querySelectorAll('[data-seg] button').forEach(b=>b.onc
 
 function openNew(type){
   if(type==='breast') return openBreast();
-  if(type==='sleep'||type==='pump') return openSimpleTimer(type);
+  if(type==='sleep'||type==='pump'||type==='tummy') return openSimpleTimer(type);
   openSheet(`<h2>${bub(type)} ${typeName(type)}</h2>${formFields(type,{t:Date.now(),data:{}})}<button class="btn block" id="fSave">${t('save')}</button>`, () => {
     bindSeg();
     $('#fSave').onclick = () => { const e=readForm(type,{id:uid(),kind:'entry',type}); if(e){ put(e); toast(t('saved')); closeSheet(); } };
@@ -525,7 +587,7 @@ setInterval(() => { // live clocks on home
   document.querySelectorAll('[data-live]').forEach(el=>{
     const k=el.dataset.live;
     if(k==='breast'&&tm.breast){ const b=breastTotals(); el.textContent=clock(b.L+b.R); }
-    else if((k==='sleep'||k==='pump')&&tm[k]) el.textContent=clock(Date.now()-tm[k].start);
+    else if((k==='sleep'||k==='pump'||k==='tummy')&&tm[k]) el.textContent=clock(Date.now()-tm[k].start);
   });
 }, 1000);
 

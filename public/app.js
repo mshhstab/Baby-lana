@@ -40,6 +40,9 @@ const T = {
     notifInstall:'لازم تفتح التطبيق من أيقونته على الشاشة الرئيسية (مو من Safari) عشان تقدر تفعل الإشعارات.',
     notifDenied:'الإشعارات مرفوضة. فعّلها من إعدادات الآيفون ← الإشعارات ← Baby Lana.', notifSent:'انرسل، بيوصلك خلال ثواني',
     notifUnsupported:'هذا الجهاز ما يدعم الإشعارات. يحتاج iOS 16.4 أو أحدث.',
+    meds:'أدوية لانا', medNext:'الجرعة الجاية', giveNow:'أعطيتها الحين ✅', givenBy:'✅ أعطاها {w} {t}', medDueIn:'بعد {d}', medDueNow:'حان وقتها',
+    medAdd:'➕ أضف دواء من وصفة الدكتور', medOnce:'جرعة مرة وحدة', medNew:'دواء جديد', medName:'اسم الدواء', medEvery:'كل كم ساعة', medDays:'كم يوم', medFirst:'أول جرعة',
+    medDone:'🎉 خلص الكورس', medAll:'كل الجرعات', medStop:'إيقاف الدواء', medStopQ:'توقف هذا الدواء؟ الجرعات المسجلة تبقى في السجل.', medOf:'{a} من {b}', medInfo:'{d} · كل {e} ساعات · {k} أيام', back:'رجوع',
     fellAsleep:'متى نامت؟', wokeUp:'متى صحت؟', minsAgo:'قبل {m} د',
     feedMode:'طريقة حساب الفترة', fmAuto:'حسب العمر', fmLearn:'من رضعاتها', fmManual:'يدوي',
     fmAutoD:'تتغير تلقائياً مع عمرها: {h} ساعة الحين.', fmLearnD:'متوسط الفترة بين رضعاتها في آخر ٣ أيام: {h} ساعة الحين.', fmLearnFew:'ما فيه رضعات كفاية للحساب، نستخدم حسب العمر مؤقتاً: {h} ساعة.', fmManualD:'الفترة اللي تحددها:',
@@ -99,6 +102,9 @@ const T = {
     notifInstall:'Open the app from its Home Screen icon (not Safari) to enable notifications.',
     notifDenied:'Notifications are blocked. Enable them in iPhone Settings → Notifications → Baby Lana.', notifSent:'Sent, should arrive in seconds',
     notifUnsupported:'This device does not support notifications. Needs iOS 16.4 or later.',
+    meds:"Lana's medicines", medNext:'Next dose', giveNow:'Given now ✅', givenBy:'✅ Given by {w} {t}', medDueIn:'in {d}', medDueNow:'due now',
+    medAdd:"➕ Add a doctor's prescription", medOnce:'One-off dose', medNew:'New medicine', medName:'Medicine name', medEvery:'Every how many hours', medDays:'How many days', medFirst:'First dose',
+    medDone:'🎉 Course finished', medAll:'All doses', medStop:'Stop medicine', medStopQ:'Stop this medicine? Logged doses stay in the log.', medOf:'{a} of {b}', medInfo:'{d} · every {e} h · {k} days', back:'Back',
     fellAsleep:'When did she fall asleep?', wokeUp:'When did she wake up?', minsAgo:'{m} min ago',
     feedMode:'How the interval is set', fmAuto:'By age', fmLearn:'From her feeds', fmManual:'Manual',
     fmAutoD:'Changes automatically with her age: {h} h now.', fmLearnD:'Average gap between her feeds over the last 3 days: {h} h now.', fmLearnFew:'Not enough feeds yet, using age-based for now: {h} h.', fmManualD:'Your interval:',
@@ -278,6 +284,7 @@ function renderHome(){
       <div class="hero-cell"><div class="hi">🧷</div><div class="hk">${t('lastDiaper')}</div><div class="hv">${lastDiaper?ago(lastDiaper.t):t('none')}</div><div class="hs">${lastDiaper?t(lastDiaper.data.kind||'wet'):''}</div></div>
     </div>
     ${alertsCard()}
+    ${medNextCard()}
     ${act?`<h2>${t('active')}</h2><div class="card">${act}</div>`:''}
     <h2>${t('quick')}</h2>
     <div class="actions big">${quick.map(ty=>`<button class="act" data-new="${ty}">${bub(ty)}<span>${typeName(ty)}</span></button>`).join('')}</div>
@@ -664,8 +671,9 @@ function readForm(type, base){
 }
 function bindSeg(){ sheet.querySelectorAll('[data-seg] button').forEach(b=>b.onclick=()=>{ b.parentNode.querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on'); }); }
 
-function openNew(type){
+function openNew(type, plain){
   if(type==='breast') return openBreast();
+  if(type==='med' && !plain) return openMeds();
   if(type==='sleep'||type==='pump'||type==='tummy') return openSimpleTimer(type);
   openSheet(`<h2>${bub(type)} ${typeName(type)}</h2>${formFields(type,{t:Date.now(),data:{}})}<button class="btn block" id="fSave">${t('save')}</button>`, () => {
     bindSeg();
@@ -1061,6 +1069,64 @@ function renderMilestones(seg){
   const ex = EXPECT[S.settings.lang][Math.min(12, a.months)];
   view.innerHTML = seg + `<div class="card" style="background:var(--pink-soft)"><b>🗓️ ${t('expectTitle')}</b><div class="small" style="margin-top:6px;line-height:1.6">${ex}</div></div>`
     + sec(t('msNow'), now.concat(later)) + sec(t('msNext'), next) + sec(t('msDone'), done);
+}
+
+// ---------- medicine courses (doctor's prescriptions) ----------
+const courses = () => Object.values(S.records).filter(r=>r.kind==='medcourse' && !r.deleted && !r.stopped);
+const courseDoses = c => entries().filter(e=>e.type==='med' && e.data?.course===c.id).sort((a,b)=>a.t-b.t);
+const courseTotal = c => Math.max(1, Math.round(c.days*24/c.every));
+const courseNext = c => { const d=courseDoses(c); return d.length ? d[d.length-1].t + c.every*3600e3 : c.start; };
+const courseDone = c => courseDoses(c).length >= courseTotal(c);
+const activeCourses = () => courses().filter(c=>!courseDone(c)).sort((a,b)=>courseNext(a)-courseNext(b));
+function dueText(c){ const d=courseNext(c)-Date.now(); return hm(courseNext(c))+' · '+(d>0?t('medDueIn').replace('{d}',dur(d)):t('medDueNow')); }
+function medNextCard(){
+  const c = activeCourses()[0]; if(!c) return '';
+  setTimeout(()=>{ const b=$('#medNextBtn'); if(b) b.onclick=openMeds; },0);
+  const late = Date.now() >= courseNext(c);
+  return `<button class="card" id="medNextBtn" style="width:100%;text-align:start;margin-top:10px;display:flex;gap:12px;align-items:center;${late?'border-color:#f2b6b6;background:color-mix(in srgb,#e45b5b 8%,var(--card))':''}">
+    <div style="font-size:28px">💊</div><div><div class="small muted">${t('medNext')} · ${esc(c.name)} · ${esc(c.dose)}</div>
+    <div style="font-weight:700;font-size:18px">${dueText(c)}</div></div></button>`;
+}
+function courseCard(c){
+  const d=courseDoses(c), tot=courseTotal(c), last=d[d.length-1], done=d.length>=tot;
+  return `<div class="card" style="margin-bottom:10px">
+    <div style="display:flex;gap:8px"><div style="flex:1"><b style="font-size:16.5px">${esc(c.name)}</b>
+      <div class="small muted">${t('medInfo').replace('{d}',esc(c.dose)).replace('{e}',c.every).replace('{k}',c.days)}</div></div>
+      <div class="small muted">${t('medOf').replace('{a}',d.length).replace('{b}',tot)}</div></div>
+    <div style="height:8px;border-radius:4px;background:var(--line);margin:10px 0 6px;overflow:hidden"><div style="height:100%;width:${Math.round(d.length/tot*100)}%;background:var(--med)"></div></div>
+    ${last?`<div class="small" style="color:#3aa883;font-weight:600">${t('givenBy').replace('{w}',last.by?esc(whoName(last.by)):'').replace('{t}',hm(last.t))}</div>`:''}
+    ${done?`<div style="margin-top:6px">${t('medDone')}</div>`:`<div style="margin-top:6px">${t('medNext')}: <b style="color:var(--med)">${dueText(c)}</b></div>
+      <button class="btn block" data-give="${c.id}" style="background:#3aa883">${t('giveNow')}</button>`}
+    <details class="small muted" style="margin-top:10px"><summary>${t('medAll')}</summary>${d.map((x,i)=>`${i+1}. ${new Date(x.t).toLocaleDateString(loc(),{weekday:'short'})} ${hm(x.t)}${x.by?' · '+esc(whoName(x.by)):''}`).join('<br>')||'—'}
+      <div><button class="small" data-stop="${c.id}" style="color:#e45b5b;margin-top:8px">${t('medStop')}</button></div></details>
+  </div>`;
+}
+function openMeds(){
+  const list = courses().sort((a,b)=>(courseDone(a)?1:0)-(courseDone(b)?1:0) || courseNext(a)-courseNext(b));
+  openSheet(`<h2>💊 ${t('meds')}</h2>${list.map(courseCard).join('')}
+    <button class="btn block" id="mcAdd">${t('medAdd')}</button>
+    <button class="btn ghost block" id="mcOnce">${t('medOnce')}</button>`, () => {
+    $('#mcAdd').onclick = openAddCourse;
+    $('#mcOnce').onclick = () => openNew('med', true);
+    sheet.querySelectorAll('[data-give]').forEach(b=>b.onclick=()=>{ const c=S.records[b.dataset.give];
+      put({id:uid(), kind:'entry', type:'med', t:Date.now(), data:{name:c.name, dose:c.dose, course:c.id}}); toast(t('saved')); openMeds(); });
+    sheet.querySelectorAll('[data-stop]').forEach(b=>b.onclick=()=>{ if(confirm(t('medStopQ'))){ put({...S.records[b.dataset.stop], stopped:true}); openMeds(); } });
+  });
+}
+function openAddCourse(){
+  const n=new Date();
+  openSheet(`<h2>💊 ${t('medNew')}</h2>
+    <label>${t('medName')}</label><input id="mcN">
+    <label>${t('dose')}</label><input id="mcD">
+    <div class="row"><div><label>${t('medEvery')}</label><select id="mcE">${[4,6,8,12,24].map(x=>`<option ${x===8?'selected':''}>${x}</option>`).join('')}</select></div>
+      <div><label>${t('medDays')}</label><input id="mcK" type="number" min="1" max="60" value="5" inputmode="numeric"></div></div>
+    <label>${t('medFirst')}</label><input id="mcT" type="datetime-local" value="${toLocalInput(n)}">
+    <button class="btn block" id="mcSave">${t('save')}</button><button class="btn ghost block" id="mcBack">${t('back')}</button>`, () => {
+    $('#mcBack').onclick = openMeds;
+    $('#mcSave').onclick = () => { const name=$('#mcN').value.trim(), dose=$('#mcD').value.trim(); if(!name) return;
+      put({id:'mc-'+uid(), kind:'medcourse', name, dose, every:+$('#mcE').value, days:Math.max(1, +$('#mcK').value||1), start:fromLocalInput($('#mcT').value)});
+      toast(t('saved')); openMeds(); };
+  });
 }
 
 // ---------- boot ----------

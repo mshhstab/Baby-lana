@@ -31,7 +31,7 @@ async function sync(req, env, ctx) {
   const now = Date.now();
   // detect brand-new, just-logged entries for partner / health notifications
   const fresh = changes.filter(r => r && r.kind === 'entry' && !r.deleted && typeof r.id === 'string' && now - (Number(r.updatedAt) || 0) < 30 * 60000
-    && ['breast', 'bottle', 'solids', 'diaper', 'temp'].includes(r.type));
+    && (['breast', 'bottle', 'solids', 'diaper', 'temp'].includes(r.type) || (r.type === 'med' && r.data && r.data.course)));
   let newOnes = [];
   if (fresh.length) {
     const ph = fresh.map((_, i) => '?' + (i + 2)).join(',');
@@ -185,11 +185,13 @@ const PT = {
   ar: { breast: 'رضاعة طبيعية', bottle: 'رضّاعة', solids: 'أكل صلب', diaper: 'حفاظ', wet: 'مبلل', dirty: 'براز', mixed: 'الاثنين', dry: 'ناشف', ml: 'مل', min: 'د', h: 'س',
     logged: (n, what, by) => by ? `${by==='dad'?'بابا سجّل':by==='mom'?'ماما سجّلت':by+' سجّل'} ${what}` : `تم تسجيل ${what} لـ ${n}`, fever: (n, c) => `🌡️ حرارة ${n} ${c}°`, feverBody: 'تم تسجيل حرارة مرتفعة. راقبوها وتواصلوا مع الطبيب إذا لزم.',
     feverUrgent: 'عمرها أقل من ٣ شهور: تواصلوا مع الطبيب أو الطوارئ الحين.', next: n => `⏰ وقت رضعة ${n}`, nextBody: d => `آخر رضعة قبل ${d}`,
+    med: n => `💊 وقت دواء ${n}`, medGiven: (by, m) => `✅ ${by === 'dad' ? 'بابا أعطاها' : by === 'mom' ? 'ماما أعطتها' : (by ? by + ' أعطاها' : 'انعطت')} ${m}`,
     nap: n => `😴 قرب وقت نوم ${n}`, napBody: d => `صاحية من ${d}، هذا الوقت المناسب لعمرها`,
     wet: (n, k) => `🧷 حفاظات ${n} المبللة قليلة`, wetBody: k => `${k} حفاظات مبللة بس في آخر ٢٤ ساعة. المعتاد ٦ أو أكثر، تأكدوا إنها ترضع كفاية.`, test: '✅ الإشعارات شغالة' },
   en: { breast: 'Breastfeed', bottle: 'Bottle', solids: 'Solids', diaper: 'Diaper', wet: 'Wet', dirty: 'Dirty', mixed: 'Both', dry: 'Dry', ml: 'ml', min: 'm', h: 'h',
     logged: (n, what, by) => by ? `${by==='dad'?'Dad':by==='mom'?'Mom':by} logged ${what}` : `${what} logged for ${n}`, fever: (n, c) => `🌡️ ${n}: temperature ${c}°`, feverBody: 'High temperature logged. Keep watching and call the doctor if needed.',
     feverUrgent: 'She is under 3 months: contact your doctor or ER now.', next: n => `⏰ Time to feed ${n}`, nextBody: d => `Last feed was ${d} ago`,
+    med: n => `💊 Medicine time for ${n}`, medGiven: (by, m) => `✅ ${by === 'dad' ? 'Dad' : by === 'mom' ? 'Mom' : (by || 'Someone')} gave ${m}`,
     nap: n => `😴 Nap time soon for ${n}`, napBody: d => `Awake for ${d}, right on time for her age`,
     wet: n => `🧷 Few wet diapers for ${n}`, wetBody: k => `Only ${k} wet diapers in the last 24h. 6+ is typical; check she is feeding enough.`, test: '✅ Notifications are working' }
 };
@@ -204,6 +206,11 @@ async function notifyNew(env, fam, device, list, origin) {
   const p = await getProfile(env, fam); const name = p.name || 'Lana';
   for (const e of list) {
     const d = e.data || {};
+    if (e.type === 'med') { // a scheduled dose was given: replace the reminder on the other phones
+      const by = typeof e.by === 'string' ? e.by.slice(0, 20) : '';
+      await pushFamily(env, fam, l => ({ title: PT[l].medGiven(by, String(d.name || '').slice(0, 40)), body: String(d.dose || '').slice(0, 40), tag: 'med-' + d.course }), { exceptDevice: device, origin });
+      continue;
+    }
     if (e.type === 'temp') {
       const c = Number(d.c); if (!(c >= 38)) continue;
       const urgent = ageDays(p) < 90;
@@ -249,6 +256,22 @@ async function cron(env) {
         if (now >= at && now < ls.e + wmax * 60000 && (await kvGet(env, 'nap:' + fam)) !== ls.id) {
           await kvSet(env, 'nap:' + fam, ls.id);
           await pushFamily(env, fam, l => ({ title: PT[l].nap(name), body: PT[l].napBody(fmtDur(now - ls.e, PT[l])), tag: 'nap' }));
+        }
+      }
+      // 1c) medicine course reminders (once per due dose)
+      const { results: crs } = await env.DB.prepare(`SELECT id, data FROM records WHERE family=?1 AND json_extract(data,'$.kind')='medcourse'
+        AND COALESCE(json_extract(data,'$.deleted'),0)=0 AND COALESCE(json_extract(data,'$.stopped'),0)=0`).bind(fam).all();
+      for (const row of crs) {
+        const c = JSON.parse(row.data);
+        const dz = await env.DB.prepare(`SELECT COUNT(*) n, MAX(json_extract(data,'$.t')) last FROM records WHERE family=?1 AND json_extract(data,'$.type')='med'
+          AND json_extract(data,'$.data.course')=?2 AND COALESCE(json_extract(data,'$.deleted'),0)=0`).bind(fam, c.id).first();
+        const total = Math.max(1, Math.round(c.days * 24 / c.every));
+        if (dz.n >= total) continue;
+        const due = dz.n ? dz.last + c.every * 3600e3 : c.start;
+        const key = 'med:' + c.id;
+        if (now >= due && now < due + 3 * 3600e3 && (await kvGet(env, key)) !== String(due)) {
+          await kvSet(env, key, String(due));
+          await pushFamily(env, fam, l => ({ title: PT[l].med(name), body: `${String(c.name || '').slice(0, 40)} · ${String(c.dose || '').slice(0, 40)}`, tag: 'med-' + c.id }));
         }
       }
       // 2) low wet diapers: checked once a day at 8 PM local time

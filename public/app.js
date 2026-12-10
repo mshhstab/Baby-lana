@@ -763,14 +763,18 @@ async function aiCall(body){
 }
 function md(txt){ return esc(txt).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^[\-\*] /gm,'• ').replace(/\n/g,'<br>'); }
 
+let sumOpen=false;
 function morningCard(){
-  const sum = S.records['sum-'+dayKey(Date.now())];
-  if(!(S.family && (sum?.text || morningPending))) return '';
+  const k=dayKey(Date.now()); const sum = S.records['sum-'+k];
+  if(!(S.family && (sum?.text || morningPending)) || S.settings.sumHidden===k) return '';
   setTimeout(bindAiCards, 0);
-  return `<div class="card" style="margin-top:14px">
-      <div style="display:flex;justify-content:space-between;align-items:center"><b>☀️ ${t('morning')}</b>
-      ${sum?.text?`<button class="small muted" id="sumRefresh">↻ ${t('refresh')}</button>`:''}</div>
-      <div class="small" style="margin-top:8px;line-height:1.7">${sum?.text?md(sum.text):t('morningWait')}</div></div>`;
+  return `<div class="card" style="margin-top:14px;padding:12px 14px">
+      <div style="display:flex;align-items:center;gap:8px">
+        <button id="sumToggle" style="flex:1;text-align:start;display:flex;align-items:center;gap:8px"><b>☀️ ${t('morning')}</b>
+          <span class="muted small" style="margin-inline-start:auto">${sumOpen?'▲':'▼'}</span></button>
+        <button id="sumHide" class="muted" style="padding:2px 6px;font-size:16px" aria-label="close">✕</button></div>
+      ${sumOpen?`<div class="small" style="margin-top:8px;line-height:1.7">${sum?.text?md(sum.text):t('morningWait')}</div>
+        ${sum?.text?`<button class="small muted" id="sumRefresh" style="margin-top:8px">↻ ${t('refresh')}</button>`:''}`:''}</div>`;
 }
 function aiCards(){
   const sum = S.records['sum-'+dayKey(Date.now())];
@@ -789,6 +793,8 @@ function bindAiCards(){
   const a=$('#askBtn'); if(a) a.onclick=openChat;
   const d=$('#docBtn'); if(d) d.onclick=openDocQs;
   const r=$('#sumRefresh'); if(r) r.onclick=()=>morningSummary(true);
+  const tg=$('#sumToggle'); if(tg) tg.onclick=()=>{ sumOpen=!sumOpen; renderHome(); };
+  const hd=$('#sumHide'); if(hd) hd.onclick=()=>{ S.settings.sumHidden=dayKey(Date.now()); persist(); renderHome(); };
 }
 let morningPending=false;
 async function morningSummary(force){

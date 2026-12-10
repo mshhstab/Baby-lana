@@ -4,7 +4,7 @@
 // ---------- i18n ----------
 const T = {
   ar: {
-    home:'الرئيسية', timeline:'السجل', stats:'الإحصائيات', growth:'النمو', settings:'الإعدادات',
+    home:'الرئيسية', assistant:'المساعد', timeline:'السجل', stats:'الإحصائيات', growth:'النمو', settings:'الإعدادات',
     breast:'رضاعة طبيعية', bottle:'رضّاعة', solids:'أكل صلب', sleep:'نوم', diaper:'حفاظ', pump:'شفط',
     med:'دواء', temp:'حرارة', note:'ملاحظة', growthEntry:'قياس نمو',
     left:'يسار', right:'يمين', start:'ابدأ', stop:'إيقاف', save:'حفظ', cancel:'إلغاء', del:'حذف', pause:'إيقاف مؤقت', resume:'استئناف',
@@ -62,7 +62,7 @@ const T = {
     tummy:'وقت البطن', tummyGoal:'هدف اليوم', tummyDone:'خلصت اليوم', tummySession:'الجلسة المقترحة', tummyReached:'خلصت الجلسة المقترحة 👏', tip:'نصيحة', soundNote:'بيطلع صوت تنبيه لما تخلص الجلسة المقترحة. خلّ الجوال مو على الصامت.',
   },
   en: {
-    home:'Home', timeline:'Log', stats:'Stats', growth:'Growth', settings:'Settings',
+    home:'Home', assistant:'Assistant', timeline:'Log', stats:'Stats', growth:'Growth', settings:'Settings',
     breast:'Breastfeed', bottle:'Bottle', solids:'Solids', sleep:'Sleep', diaper:'Diaper', pump:'Pump',
     med:'Medicine', temp:'Temp', note:'Note', growthEntry:'Growth',
     left:'Left', right:'Right', start:'Start', stop:'Stop', save:'Save', cancel:'Cancel', del:'Delete', pause:'Pause', resume:'Resume',
@@ -237,7 +237,7 @@ function render(){
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
   $('#babyName').textContent = profile().name || 'Baby';
   $('#babyAge').textContent = ageText();
-  ({home:renderHome, timeline:renderTimeline, stats:renderStats, growth:renderGrowth, settings:renderSettings})[tab]();
+  ({home:renderHome, timeline:renderTimeline, ask:renderAsk, growth:renderGrowth, settings:renderSettings})[tab]();
 }
 
 function lastOf(pred){ return entries().find(pred); }
@@ -247,35 +247,12 @@ function renderHome(){
   const lastFeed = lastOf(e => TYPES[e.type]?.feed);
   const lastDiaper = lastOf(e => e.type==='diaper');
   const lastSleep = lastOf(e => e.type==='sleep');
-  let sleepCard;
-  if(tm.sleep) sleepCard = `<div class="ic">😴</div><div class="v" data-live="sleep">${clock(Date.now()-tm.sleep.start)}</div><div class="k">${t('sleeping')}</div>`;
-  else sleepCard = `<div class="ic">🌤️</div><div class="v">${lastSleep?.end ? dur(Date.now()-lastSleep.end) : t('none')}</div><div class="k">${t('awake')}</div>`;
 
-  // next feed countdown
-  let nf = '';
   syncEffInterval();
   const fi = feedInterval().h;
-  if(lastFeed && fi){
-    const due = lastFeed.t + fi*3600e3;
-    const left = due - Date.now();
-    nf = `<div class="card" style="margin-top:10px;display:flex;align-items:center;gap:12px">
-      <div style="font-size:24px">⏰</div>
-      <div style="flex:1"><div class="small muted">${left>0?t('nextFeed'):t('feedNow')}</div>
-      <div style="font-weight:800;font-size:20px" data-live="nextfeed">${left>0?dur(left):t('overdue')+' '+dur(-left)}</div></div>
-      <div class="small muted">${hm(due)}</div></div>`;
-  }
-
-  // next nap (wake window by age)
-  let nn = '';
+  const nfLeft = (lastFeed && fi) ? lastFeed.t + fi*3600e3 - Date.now() : null;
   const ww = wakeWindow();
-  if(!tm.sleep && lastSleep?.end && Date.now()-lastSleep.end < 6*3600e3){
-    const a = lastSleep.end + ww[0]*60000, b = lastSleep.end + ww[1]*60000, now = Date.now();
-    nn = `<div class="card" style="margin-top:10px;display:flex;align-items:center;gap:12px">
-      <div style="font-size:24px">😴</div>
-      <div style="flex:1"><div class="small muted">${now>=a?t('napNow'):t('nextNap')}</div>
-      <div style="font-weight:800;font-size:18px">${t('napBetween').replace('{a}',hm(a)).replace('{b}',hm(b))}</div>
-      <div class="small muted">${t('napWindow').replace('{a}', wwText(ww))}</div></div></div>`;
-  }
+  const napA = (!tm.sleep && lastSleep?.end && Date.now()-lastSleep.end < 6*3600e3) ? lastSleep.end + ww[0]*60000 : null;
 
   // active timers
   let act = '';
@@ -285,21 +262,29 @@ function renderHome(){
   if(tm.pump) act += timerRow('pump', hm(tm.pump.start), clock(Date.now()-tm.pump.start), 'pump');
 
   const quick = ['breast','bottle','solids','sleep','diaper','tummy','pump','med','temp','note','growth'].filter(typeVisible);
+  // hero values
+  const feedLine = lastFeed ? (nfLeft==null ? '' : (nfLeft>0 ? `${t('nextFeed')} ${dur(nfLeft)}` : `${t('feedNow')} · ${t('overdue')} ${dur(-nfLeft)}`)) : '';
+  let napV, napK, napS='';
+  if(tm.sleep){ napV = `<span data-live="sleep">${clock(Date.now()-tm.sleep.start)}</span>`; napK = t('sleeping'); }
+  else if(napA){ napV = Date.now()>=napA ? t('napNow') : hm(napA); napK = t('nextNap'); napS = `${t('awake')} ${lastSleep?.end?dur(Date.now()-lastSleep.end):''}`; }
+  else { napV = lastSleep?.end ? dur(Date.now()-lastSleep.end) : t('none'); napK = t('awake'); }
+  const today = entries().filter(e=>dayKey(e.t)===dayKey(Date.now()));
   view.innerHTML = `
-    <div class="since">
-      <div class="card"><div class="ic">🍼</div><div class="v">${lastFeed?ago(lastFeed.t):t('none')}</div><div class="k">${t('lastFeed')}</div></div>
-      <div class="card">${sleepCard}</div>
-      <div class="card"><div class="ic">🧷</div><div class="v">${lastDiaper?ago(lastDiaper.t):t('none')}</div><div class="k">${t('lastDiaper')}</div></div>
+    <div class="hero">
+      <div class="hero-cell"><div class="hi">🍼</div><div class="hk">${t('lastFeed')}</div><div class="hv">${lastFeed?ago(lastFeed.t):t('none')}</div><div class="hs" data-live="nextfeed">${feedLine}</div></div>
+      <div class="hero-cell"><div class="hi">😴</div><div class="hk">${napK}</div><div class="hv">${napV}</div><div class="hs">${napS}</div></div>
+      <div class="hero-cell"><div class="hi">🧷</div><div class="hk">${t('lastDiaper')}</div><div class="hv">${lastDiaper?ago(lastDiaper.t):t('none')}</div><div class="hs">${lastDiaper?t(lastDiaper.data.kind||'wet'):''}</div></div>
     </div>
     ${alertsCard()}
-    ${nf}
-    ${nn}
-    ${aiCards()}
     ${act?`<h2>${t('active')}</h2><div class="card">${act}</div>`:''}
     <h2>${t('quick')}</h2>
-    <div class="actions">${quick.map(ty=>`<button class="act" data-new="${ty}">${bub(ty)}<span>${typeName(ty)}</span></button>`).join('')}</div>
-    <h2>${t('todaySummary')}</h2>
-    ${todayCard()}
+    <div class="actions big">${quick.map(ty=>`<button class="act" data-new="${ty}">${bub(ty)}<span>${typeName(ty)}</span></button>`).join('')}</div>
+    ${morningCard()}
+    <h2>${t('today')}</h2>
+    ${today.length ? `<div class="card tl">${today.map(e=>`<button class="tl-row" data-edit="${e.id}" style="--c:var(${TYPES[e.type].col})">
+        <div class="tl-time">${hm(e.t)}</div><div class="tl-dot"></div>
+        <div class="tl-body"><b>${TYPES[e.type].ic} ${typeName(e.type)}</b><span>${esc(summary(e))}${e.by?` · ${esc(whoName(e.by))}`:''}</span></div></button>`).join('')}</div>`
+      : `<div class="card small muted" style="text-align:center">${t('noEntries')}</div>`}
   `;
 }
 function timerRow(ty, det, clk, open){
@@ -330,12 +315,15 @@ function daySum(key){
   return r;
 }
 
+let logTab='log';
 function renderTimeline(){
+  const seg = `<div class="seg" style="margin:8px 0 6px">${['timeline','stats'].map(k=>`<button data-lt="${k==='timeline'?'log':'stats'}" class="${(logTab==='log')===(k==='timeline')?'on':''}">${t(k)}</button>`).join('')}</div>`;
+  if(logTab==='stats'){ renderStats(); view.innerHTML = seg + view.innerHTML; return; }
   const list = entries();
-  if(!list.length){ view.innerHTML = `<div class="empty">${t('noEntries')}</div>`; return; }
+  if(!list.length){ view.innerHTML = seg+`<div class="empty">${t('noEntries')}</div>`; return; }
   const groups = {};
   for(const e of list.slice(0,400)) (groups[dayKey(e.t)] ||= []).push(e);
-  view.innerHTML = Object.entries(groups).map(([k,arr]) => `
+  view.innerHTML = seg + Object.entries(groups).map(([k,arr]) => `
     <div class="day"><h3>${dayLabel(k)}</h3><div class="card" style="padding:4px 12px">
       ${arr.map(e=>`<button class="item" style="width:100%;text-align:start" data-edit="${e.id}">${bub(e.type)}
         <div class="grow"><div class="ttl">${typeName(e.type)}</div><div class="det">${esc(summary(e))}</div></div>
@@ -667,6 +655,7 @@ document.addEventListener('click', e => {
   const n = e.target.closest('[data-new]'); if(n) return openNew(n.dataset.new);
   const o = e.target.closest('[data-open]'); if(o){ const ty=o.dataset.open; return ty==='breast'?openBreast():openSimpleTimer(ty); }
   const ed = e.target.closest('[data-edit]'); if(ed) return openEdit(ed.dataset.edit);
+  const lt = e.target.closest('[data-lt]'); if(lt){ logTab=lt.dataset.lt; return renderTimeline(); }
   const gt = e.target.closest('[data-gt]'); if(gt){ growthTab=gt.dataset.gt; return renderGrowth(); }
   const ms = e.target.closest('[data-ms]'); if(ms) return toggleMilestone(ms.dataset.ms);
   const tb = e.target.closest('.tabs button'); if(tb){ tab=tb.dataset.tab; render(); window.scrollTo(0,0); }
@@ -774,6 +763,15 @@ async function aiCall(body){
 }
 function md(txt){ return esc(txt).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^[\-\*] /gm,'• ').replace(/\n/g,'<br>'); }
 
+function morningCard(){
+  const sum = S.records['sum-'+dayKey(Date.now())];
+  if(!(S.family && (sum?.text || morningPending))) return '';
+  setTimeout(bindAiCards, 0);
+  return `<div class="card" style="margin-top:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>☀️ ${t('morning')}</b>
+      ${sum?.text?`<button class="small muted" id="sumRefresh">↻ ${t('refresh')}</button>`:''}</div>
+      <div class="small" style="margin-top:8px;line-height:1.7">${sum?.text?md(sum.text):t('morningWait')}</div></div>`;
+}
 function aiCards(){
   const sum = S.records['sum-'+dayKey(Date.now())];
   const qs = Object.values(S.records).filter(r=>r.kind==='dq' && !r.deleted && !r.done).length;
@@ -807,33 +805,33 @@ async function morningSummary(force){
 
 let chatLog = JSON.parse(localStorage.getItem('babylana.chat')||'[]');
 function saveChat(){ localStorage.setItem('babylana.chat', JSON.stringify(chatLog.slice(-30))); }
-function openChat(){
-  const draw = (busy) => {
-    const msgs = chatLog.map((m,i)=> m.role==='user'
-      ? `<div style="align-self:flex-end;max-width:85%;background:var(--pink);color:#fff;padding:10px 12px;border-radius:16px 16px 4px 16px">${esc(m.text)}
-          <div><button class="small" data-dq="${i}" style="color:#fff;opacity:.85;margin-top:4px">${t('saveForDoc')}</button></div></div>`
-      : `<div style="align-self:flex-start;max-width:90%;background:var(--bg);border:1px solid var(--line);padding:10px 12px;border-radius:16px 16px 16px 4px;line-height:1.6">${md(m.text)}</div>`).join('');
-    openSheet(`<h2 style="justify-content:space-between"><span>🤖 ${t('ask')}</span>${chatLog.length&&!busy?`<button id="chatClear" class="small muted" style="font-weight:600">🗑️ ${t('clearChat')}</button>`:''}</h2>
-      <div class="small muted" style="margin-bottom:10px">${t('aiDisclaimer')}</div>
-      ${!S.family?`<div class="card small">${t('aiNeedsSync')}</div>`:`
-      <div id="chatBox" style="display:flex;flex-direction:column;gap:10px;min-height:120px;max-height:50vh;overflow:auto">${msgs}
-        ${busy?`<div class="muted small">${t('thinking')}</div>`:''}</div>
-      ${!chatLog.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${['sugg1','sugg2','sugg3'].map(k=>`<button class="btn ghost small" data-sugg="${k}" style="padding:8px 12px">${t(k)}</button>`).join('')}</div>`:''}
-      <div class="row" style="margin-top:12px"><input id="chatIn" placeholder="${t('askPh')}" style="flex:3" ${busy?'disabled':''}><button class="btn" id="chatSend" style="flex:1" ${busy?'disabled':''}>${t('send')}</button></div>`}`,
-    () => {
-      const box=$('#chatBox'); if(box) box.scrollTop=box.scrollHeight;
-      const send = async (q) => { q=(q||'').trim(); if(!q) return; chatLog.push({role:'user', text:q}); saveChat(); draw(true);
-        try{ const text = await aiCall({mode:'chat', question:q, history:chatLog.slice(-9,-1)}); chatLog.push({role:'model', text}); }
-        catch(e){ chatLog.push({role:'model', text: e.message==='nokey'?t('aiNoKey'):t('aiErr')}); }
-        saveChat(); draw(false); };
-      const cc=$('#chatClear'); if(cc) cc.onclick=()=>{ if(confirm(t('clearChatQ'))){ chatLog=[]; saveChat(); draw(false); } };
-      const sb=$('#chatSend'); if(sb) sb.onclick=()=>send($('#chatIn').value);
-      const ci=$('#chatIn'); if(ci) ci.onkeydown=e=>{ if(e.key==='Enter') send(ci.value); };
-      sheet.querySelectorAll('[data-sugg]').forEach(b=>b.onclick=()=>send(t(b.dataset.sugg)));
-      sheet.querySelectorAll('[data-dq]').forEach(b=>b.onclick=()=>{ put({id:uid(), kind:'dq', text:chatLog[+b.dataset.dq].text, t:Date.now()}); toast(t('savedForDoc')); });
-    });
-  };
-  draw(false);
+function openChat(){ tab='ask'; render(); }
+let chatBusy=false;
+function renderAsk(){
+  const qs = Object.values(S.records).filter(r=>r.kind==='dq' && !r.deleted && !r.done).length;
+  const msgs = chatLog.map((m,i)=> m.role==='user'
+    ? `<div class="bubble me">${esc(m.text)}<div><button class="small" data-dq="${i}" style="color:#fff;opacity:.85;margin-top:4px">${t('saveForDoc')}</button></div></div>`
+    : `<div class="bubble ai">${md(m.text)}</div>`).join('');
+  view.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin:8px 4px">
+      <button class="btn ghost" id="docBtn" style="padding:8px 14px">📋 ${t('docQs')}${qs?` (${qs})`:''}</button>
+      ${chatLog.length&&!chatBusy?`<button id="chatClear" class="small muted" style="font-weight:600">🗑️ ${t('clearChat')}</button>`:''}</div>
+    <div class="small muted" style="margin:0 4px 12px">${t('aiDisclaimer')}</div>
+    ${!S.family?`<div class="card small">${t('aiNeedsSync')}</div>`:`
+    <div id="chatBox" style="display:flex;flex-direction:column;gap:10px;min-height:120px">${msgs || `<div class="empty" style="padding:24px">🤖<br>${t('askSub')}</div>`}
+      ${chatBusy?`<div class="muted small">${t('thinking')}</div>`:''}</div>
+    ${!chatLog.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">${['sugg1','sugg2','sugg3'].map(k=>`<button class="btn ghost small" data-sugg="${k}" style="padding:8px 12px">${t(k)}</button>`).join('')}</div>`:''}
+    <div class="chat-input"><input id="chatIn" placeholder="${t('askPh')}" ${chatBusy?'disabled':''}><button class="btn" id="chatSend" ${chatBusy?'disabled':''}>${t('send')}</button></div>`}`;
+  window.scrollTo(0, document.body.scrollHeight);
+  const send = async (q) => { q=(q||'').trim(); if(!q||chatBusy) return; chatLog.push({role:'user', text:q}); saveChat(); chatBusy=true; if(tab==='ask') renderAsk();
+    try{ const text = await aiCall({mode:'chat', question:q, history:chatLog.slice(-9,-1)}); chatLog.push({role:'model', text}); }
+    catch(e){ chatLog.push({role:'model', text: e.message==='nokey'?t('aiNoKey'):t('aiErr')}); }
+    chatBusy=false; saveChat(); if(tab==='ask') renderAsk(); };
+  $('#docBtn').onclick=openDocQs;
+  const cc=$('#chatClear'); if(cc) cc.onclick=()=>{ if(confirm(t('clearChatQ'))){ chatLog=[]; saveChat(); renderAsk(); } };
+  const sb=$('#chatSend'); if(sb) sb.onclick=()=>send($('#chatIn').value);
+  const ci=$('#chatIn'); if(ci) ci.onkeydown=e=>{ if(e.key==='Enter') send(ci.value); };
+  view.querySelectorAll('[data-sugg]').forEach(b=>b.onclick=()=>send(t(b.dataset.sugg)));
+  view.querySelectorAll('[data-dq]').forEach(b=>b.onclick=()=>{ put({id:uid(), kind:'dq', text:chatLog[+b.dataset.dq].text, t:Date.now()}); toast(t('savedForDoc')); });
 }
 function openDocQs(){
   const qs = Object.values(S.records).filter(r=>r.kind==='dq' && !r.deleted).sort((a,b)=>(a.done?1:0)-(b.done?1:0) || b.t-a.t);

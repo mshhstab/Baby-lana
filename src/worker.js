@@ -185,15 +185,21 @@ const PT = {
   ar: { breast: 'رضاعة طبيعية', bottle: 'رضّاعة', solids: 'أكل صلب', diaper: 'حفاظ', wet: 'مبلل', dirty: 'براز', mixed: 'الاثنين', dry: 'ناشف', ml: 'مل', min: 'د', h: 'س',
     logged: (n, what, by) => by ? `${by==='dad'?'بابا سجّل':by==='mom'?'ماما سجّلت':by+' سجّل'} ${what}` : `تم تسجيل ${what} لـ ${n}`, fever: (n, c) => `🌡️ حرارة ${n} ${c}°`, feverBody: 'تم تسجيل حرارة مرتفعة. راقبوها وتواصلوا مع الطبيب إذا لزم.',
     feverUrgent: 'عمرها أقل من ٣ شهور: تواصلوا مع الطبيب أو الطوارئ الحين.', next: n => `⏰ وقت رضعة ${n}`, nextBody: d => `آخر رضعة قبل ${d}`,
+    nap: n => `😴 قرب وقت نوم ${n}`, napBody: d => `صاحية من ${d}، هذا الوقت المناسب لعمرها`,
     wet: (n, k) => `🧷 حفاظات ${n} المبللة قليلة`, wetBody: k => `${k} حفاظات مبللة بس في آخر ٢٤ ساعة. المعتاد ٦ أو أكثر، تأكدوا إنها ترضع كفاية.`, test: '✅ الإشعارات شغالة' },
   en: { breast: 'Breastfeed', bottle: 'Bottle', solids: 'Solids', diaper: 'Diaper', wet: 'Wet', dirty: 'Dirty', mixed: 'Both', dry: 'Dry', ml: 'ml', min: 'm', h: 'h',
     logged: (n, what, by) => by ? `${by==='dad'?'Dad':by==='mom'?'Mom':by} logged ${what}` : `${what} logged for ${n}`, fever: (n, c) => `🌡️ ${n}: temperature ${c}°`, feverBody: 'High temperature logged. Keep watching and call the doctor if needed.',
     feverUrgent: 'She is under 3 months: contact your doctor or ER now.', next: n => `⏰ Time to feed ${n}`, nextBody: d => `Last feed was ${d} ago`,
+    nap: n => `😴 Nap time soon for ${n}`, napBody: d => `Awake for ${d}, right on time for her age`,
     wet: n => `🧷 Few wet diapers for ${n}`, wetBody: k => `Only ${k} wet diapers in the last 24h. 6+ is typical; check she is feeding enough.`, test: '✅ Notifications are working' }
 };
 const fmtDur = (ms, L) => { const m = Math.round(ms / 60000); return m < 60 ? `${m}${L.min}` : `${Math.floor(m / 60)}${L.h} ${m % 60}${L.min}`; };
 const ageDays = p => { if (!p.birth) return 99; return Math.floor((Date.now() - Date.parse(p.birth + 'T00:00:00+03:00')) / 864e5); };
 
+function wakeWindow(d) {
+  if (d < 28) return [35, 60]; if (d < 84) return [60, 90]; if (d < 150) return [75, 120]; if (d < 210) return [120, 180];
+  if (d < 300) return [150, 210]; if (d < 420) return [180, 240]; return [240, 360];
+}
 async function notifyNew(env, fam, device, list, origin) {
   const p = await getProfile(env, fam); const name = p.name || 'Lana';
   for (const e of list) {
@@ -223,7 +229,7 @@ async function cron(env) {
     try {
       const p = await getProfile(env, fam); const name = p.name || 'Lana';
       // 1) next-feed reminder (once per last feed)
-      const interval = Number(p.feedInterval) || 0;
+      const interval = Number(p.feedIntervalEff ?? p.feedInterval) || 0;
       const last = await env.DB.prepare(`SELECT id, json_extract(data,'$.t') t FROM records WHERE family=?1 AND json_extract(data,'$.kind')='entry'
         AND json_extract(data,'$.type') IN ('breast','bottle','solids') AND COALESCE(json_extract(data,'$.deleted'),0)=0 ORDER BY t DESC LIMIT 1`).bind(fam).first();
       const timers = await env.DB.prepare("SELECT data FROM records WHERE family=?1 AND id='timers'").bind(fam).first();
@@ -232,6 +238,18 @@ async function cron(env) {
           && (await kvGet(env, 'nf:' + fam)) !== last.id) {
         await kvSet(env, 'nf:' + fam, last.id);
         await pushFamily(env, fam, l => ({ title: PT[l].next(name), body: PT[l].nextBody(fmtDur(now - last.t, PT[l])), tag: 'nextfeed' }));
+      }
+      // 1b) nap reminder: when the age-based wake window starts (once per sleep)
+      const sleeping = timers && JSON.parse(timers.data).sleep;
+      const ls = await env.DB.prepare(`SELECT id, json_extract(data,'$.end') e FROM records WHERE family=?1 AND json_extract(data,'$.kind')='entry'
+        AND json_extract(data,'$.type')='sleep' AND COALESCE(json_extract(data,'$.deleted'),0)=0 ORDER BY e DESC LIMIT 1`).bind(fam).first();
+      if (ls?.e && !sleeping) {
+        const [wmin, wmax] = wakeWindow(ageDays(p));
+        const at = ls.e + wmin * 60000;
+        if (now >= at && now < ls.e + wmax * 60000 && (await kvGet(env, 'nap:' + fam)) !== ls.id) {
+          await kvSet(env, 'nap:' + fam, ls.id);
+          await pushFamily(env, fam, l => ({ title: PT[l].nap(name), body: PT[l].napBody(fmtDur(now - ls.e, PT[l])), tag: 'nap' }));
+        }
       }
       // 2) low wet diapers: checked once a day at 8 PM local time
       const local = new Date(now - (tz || -180) * 60000); // tz = getTimezoneOffset() (minutes, Riyadh = -180)

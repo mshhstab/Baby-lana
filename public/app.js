@@ -40,6 +40,11 @@ const T = {
     notifInstall:'لازم تفتح التطبيق من أيقونته على الشاشة الرئيسية (مو من Safari) عشان تقدر تفعل الإشعارات.',
     notifDenied:'الإشعارات مرفوضة. فعّلها من إعدادات الآيفون ← الإشعارات ← Baby Lana.', notifSent:'انرسل، بيوصلك خلال ثواني',
     notifUnsupported:'هذا الجهاز ما يدعم الإشعارات. يحتاج iOS 16.4 أو أحدث.',
+    feedMode:'طريقة حساب الفترة', fmAuto:'حسب العمر', fmLearn:'من رضعاتها', fmManual:'يدوي',
+    fmAutoD:'تتغير تلقائياً مع عمرها: {h} ساعة الحين.', fmLearnD:'متوسط الفترة بين رضعاتها في آخر ٣ أيام: {h} ساعة الحين.', fmLearnFew:'ما فيه رضعات كفاية للحساب، نستخدم حسب العمر مؤقتاً: {h} ساعة.', fmManualD:'الفترة اللي تحددها:',
+    nextNap:'النومة الجاية', napWindow:'فترة الصحيان المناسبة لعمرها {a}', napNow:'وقت النوم', napBetween:'بين {a} و {b}',
+    measures:'القياسات', milestones:'المراحل', expectTitle:'وش تتوقع هالشهر', msNow:'الحين', msDone:'تحققت', msNext:'الجاية', msTypical:'عادة من {a} إلى {b} شهور',
+    pctl:'أعلى من {p}% من البنات بعمرها', whoNote:'الخطوط: معدلات منظمة الصحة العالمية للبنات (٣٪، ٥٠٪، ٩٧٪).', msDateQ:'متى صارت؟',
     whoTitle:'مين يستخدم هذا الجوال؟', whoSub:'يظهر اسمك جنب كل شي تسجله، وفي الإشعارات اللي توصل للطرف الثاني.', dad:'بابا', mom:'ماما', otherWho:'اسم ثاني', whoPrompt:'اكتب الاسم (مثلاً: جدة، مربية)',
     clearChat:'مسح المحادثة', clearChatQ:'تبي تمسح المحادثة؟ أسئلة الطبيب المحفوظة بتبقى.',
     ask:'اسأل عن لانا', askSub:'مساعد ذكي يجاوب من سجلها', askPh:'اكتب سؤالك...', send:'إرسال',
@@ -93,6 +98,11 @@ const T = {
     notifInstall:'Open the app from its Home Screen icon (not Safari) to enable notifications.',
     notifDenied:'Notifications are blocked. Enable them in iPhone Settings → Notifications → Baby Lana.', notifSent:'Sent, should arrive in seconds',
     notifUnsupported:'This device does not support notifications. Needs iOS 16.4 or later.',
+    feedMode:'How the interval is set', fmAuto:'By age', fmLearn:'From her feeds', fmManual:'Manual',
+    fmAutoD:'Changes automatically with her age: {h} h now.', fmLearnD:'Average gap between her feeds over the last 3 days: {h} h now.', fmLearnFew:'Not enough feeds yet, using age-based for now: {h} h.', fmManualD:'Your interval:',
+    nextNap:'Next nap', napWindow:'Wake window for her age {a}', napNow:'Nap time', napBetween:'between {a} and {b}',
+    measures:'Measurements', milestones:'Milestones', expectTitle:'What to expect this month', msNow:'Now', msDone:'Done', msNext:'Coming up', msTypical:'usually {a}–{b} months',
+    pctl:'Above {p}% of girls her age', whoNote:'Lines: WHO standards for girls (3%, 50%, 97%).', msDateQ:'When did it happen?',
     whoTitle:'Who uses this phone?', whoSub:'Your name shows next to everything you log, and in notifications to the other phone.', dad:'Dad', mom:'Mom', otherWho:'Other name', whoPrompt:'Enter a name (e.g. Grandma, Nanny)',
     clearChat:'Clear chat', clearChatQ:'Clear the chat? Saved doctor questions are kept.',
     ask:'Ask about Lana', askSub:'Smart assistant that reads her log', askPh:'Type your question...', send:'Send',
@@ -243,14 +253,28 @@ function renderHome(){
 
   // next feed countdown
   let nf = '';
-  if(lastFeed && profile().feedInterval){
-    const due = lastFeed.t + profile().feedInterval*3600e3;
+  syncEffInterval();
+  const fi = feedInterval().h;
+  if(lastFeed && fi){
+    const due = lastFeed.t + fi*3600e3;
     const left = due - Date.now();
     nf = `<div class="card" style="margin-top:10px;display:flex;align-items:center;gap:12px">
       <div style="font-size:24px">⏰</div>
       <div style="flex:1"><div class="small muted">${left>0?t('nextFeed'):t('feedNow')}</div>
       <div style="font-weight:800;font-size:20px" data-live="nextfeed">${left>0?dur(left):t('overdue')+' '+dur(-left)}</div></div>
       <div class="small muted">${hm(due)}</div></div>`;
+  }
+
+  // next nap (wake window by age)
+  let nn = '';
+  const ww = wakeWindow();
+  if(!tm.sleep && lastSleep?.end && Date.now()-lastSleep.end < 6*3600e3){
+    const a = lastSleep.end + ww[0]*60000, b = lastSleep.end + ww[1]*60000, now = Date.now();
+    nn = `<div class="card" style="margin-top:10px;display:flex;align-items:center;gap:12px">
+      <div style="font-size:24px">😴</div>
+      <div style="flex:1"><div class="small muted">${now>=a?t('napNow'):t('nextNap')}</div>
+      <div style="font-weight:800;font-size:18px">${t('napBetween').replace('{a}',hm(a)).replace('{b}',hm(b))}</div>
+      <div class="small muted">${t('napWindow').replace('{a}', wwText(ww))}</div></div></div>`;
   }
 
   // active timers
@@ -269,6 +293,7 @@ function renderHome(){
     </div>
     ${alertsCard()}
     ${nf}
+    ${nn}
     ${aiCards()}
     ${act?`<h2>${t('active')}</h2><div class="card">${act}</div>`:''}
     <h2>${t('quick')}</h2>
@@ -341,30 +366,41 @@ function bars(vals, labels, col, fmt){
       <text x="${x+bw*.3}" y="${H-4}" text-anchor="middle">${esc(labels[i])}</text>`;}).join('')}</svg>`;
 }
 
+let growthTab = 'measures';
 function renderGrowth(){
+  const seg = `<div class="seg" style="margin:8px 0 14px">${['measures','milestones'].map(k=>`<button data-gt="${k}" class="${growthTab===k?'on':''}">${t(k)}</button>`).join('')}</div>`;
+  if(growthTab==='milestones') return renderMilestones(seg);
   const g = entries().filter(e=>e.type==='growth').reverse();
   const line = (key, col, unit) => {
     const pts = g.filter(e=>+e.data[key]).map(e=>({x:e.t,y:+e.data[key]}));
     if(!pts.length) return '';
     const last = pts[pts.length-1];
+    const pc = percentile(key, ageDaysAt(last.x), last.y);
     return `<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between"><b>${t(key==='w'?'weight':key==='h'?'height':'head')}</b>
-      <b style="color:${col}">${last.y} ${unit}</b></div>${lineChart(pts,col)}</div>`;
+      <b style="color:${col}">${last.y} ${unit}</b></div>
+      ${pc!=null?`<div class="small muted">${t('pctl').replace('{p}', pc)}</div>`:''}${lineChart(pts,col,key)}</div>`;
   };
   const charts = line('w','var(--growth)',t('kg')) + line('h','var(--diaper)',t('cm')) + line('hc','var(--note)',t('cm'));
-  view.innerHTML = `<button class="btn block" data-new="growth" style="margin-bottom:6px">＋ ${t('addGrowth')}</button>
-    ${charts || `<div class="empty">${t('noGrowth')}</div>`}
+  view.innerHTML = seg + `<button class="btn block" data-new="growth" style="margin-bottom:6px">＋ ${t('addGrowth')}</button>
+    ${charts ? charts+`<div class="small muted" style="margin:-4px 4px 12px">${t('whoNote')}</div>` : `<div class="empty">${t('noGrowth')}</div>`}
     ${g.length?`<div class="card" style="padding:4px 12px">${g.slice().reverse().map(e=>`<button class="item" style="width:100%;text-align:start" data-edit="${e.id}">${bub('growth')}
       <div class="grow"><div class="ttl">${new Date(e.t).toLocaleDateString(loc(),{day:'numeric',month:'short',year:'numeric'})}</div><div class="det">${esc(summary(e))}</div></div></button>`).join('')}</div>`:''}`;
 }
-function lineChart(pts,col){
+function lineChart(pts,col,key){
   const W=320,H=140,p=24; const xs=pts.map(p=>p.x), ys=pts.map(p=>p.y);
-  let x0=Math.min(...xs), x1=Math.max(...xs); if(x0===x1){x0-=864e5;x1+=864e5;}
-  let y0=Math.min(...ys), y1=Math.max(...ys); const pad=(y1-y0)*.15||y0*.05||1; y0-=pad; y1+=pad;
+  let x0=Math.min(...xs), x1=Math.max(...xs); if(x0===x1){x0-=7*864e5;x1+=7*864e5;}
+  const bands = [];
+  if(key && profile().birth){
+    for(const z of [-1.881, 0, 1.881]){ const line=[]; for(let i=0;i<=20;i++){ const x=x0+(x1-x0)*i/20; const v=whoValue(key, ageDaysAt(x), z); if(v!=null) line.push({x,y:v}); } if(line.length) bands.push(line); }
+  }
+  const allY = ys.concat(...bands.map(b=>b.map(q=>q.y)));
+  let y0=Math.min(...allY), y1=Math.max(...allY); const pad=(y1-y0)*.15||y0*.05||1; y0-=pad; y1+=pad;
   const X=x=>p+(W-2*p)*(x-x0)/(x1-x0), Y=y=>H-p-(H-2*p)*(y-y0)/(y1-y0);
   const d=pts.map((q,i)=>(i?'L':'M')+X(q.x).toFixed(1)+' '+Y(q.y).toFixed(1)).join(' ');
   const fmtD = x=>new Date(x).toLocaleDateString(loc(),{day:'numeric',month:'short'});
   return `<svg class="chart" viewBox="0 0 ${W} ${H}">
     <line x1="${p}" y1="${H-p}" x2="${W-p}" y2="${H-p}" stroke="var(--line)"/>
+    ${bands.map((b,i)=>`<path d="${b.map((q,j)=>(j?'L':'M')+X(q.x).toFixed(1)+' '+Y(q.y).toFixed(1)).join(' ')}" fill="none" stroke="var(--muted)" stroke-width="${i===1?1.2:0.8}" stroke-dasharray="${i===1?'0':'4 3'}" opacity=".55"/>`).join('')}
     <path d="${d}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>
     ${pts.map(q=>`<circle cx="${X(q.x)}" cy="${Y(q.y)}" r="4" fill="${col}"/>`).join('')}
     <text x="${p}" y="${H-6}">${fmtD(x0)}</text><text x="${W-p}" y="${H-6}" text-anchor="end">${fmtD(x1)}</text>
@@ -383,7 +419,10 @@ function renderSettings(){
     <div class="card">
       <label>${t('babyName')}</label><input id="sName" value="${esc(p.name)}">
       <label>${t('birth')}</label><input id="sBirth" type="date" value="${esc(p.birth)}">
-      <label>${t('feedInterval')}</label><input id="sInt" type="number" step="0.25" min="0" inputmode="decimal" value="${p.feedInterval??''}">
+      <label>${t('feedInterval')}</label>
+      <div class="seg">${['auto','learn','manual'].map(m=>`<button data-fm="${m}" class="${feedInterval().mode===m?'on':''}">${t('fm'+m[0].toUpperCase()+m.slice(1))}</button>`).join('')}</div>
+      <div class="small muted" style="margin-top:8px">${fmDesc()}</div>
+      <input id="sInt" type="number" step="0.25" min="0" inputmode="decimal" value="${p.feedInterval??''}" style="margin-top:8px;${feedInterval().mode==='manual'?'':'display:none'}">
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;margin-top:14px">
         <input id="sAll" type="checkbox" style="width:auto" ${S.settings.showAll?'checked':''}> ${t('showAll')}</label>
       ${!typeVisible('solids')?`<div class="small muted" style="margin-top:6px">${t('solidsLater')}</div>`:''}
@@ -408,7 +447,8 @@ function renderSettings(){
       <label class="list-btn" style="margin:0;color:var(--ink);font-size:16px">${t('importData')}<span>⬆️</span><input id="imp" type="file" accept="application/json" hidden></label></div>
     <div class="small muted" style="text-align:center;margin:24px 0">Baby Lana · v1</div>`;
   const saveP = () => { const r={...profile(), name:$('#sName').value.trim()||'Lana', birth:$('#sBirth').value, feedInterval:parseFloat($('#sInt').value)||0}; put(r); $('#babyName').textContent=r.name; $('#babyAge').textContent=ageText(); };
-  ['#sName','#sBirth','#sInt'].forEach(s=>$(s).addEventListener('change', saveP));
+  ['#sName','#sBirth','#sInt'].forEach(s=>$(s).addEventListener('change', ()=>{ saveP(); syncEffInterval(); }));
+  document.querySelectorAll('[data-fm]').forEach(b=>b.onclick=()=>{ put({...profile(), feedMode:b.dataset.fm}); syncEffInterval(); render(); });
   $('#sAll').onchange = e => { S.settings.showAll = e.target.checked; persist(); render(); };
   document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{ S.settings.lang=b.dataset.lang; persist(); render(); refreshPush(); });
   if(fam){
@@ -627,6 +667,8 @@ document.addEventListener('click', e => {
   const n = e.target.closest('[data-new]'); if(n) return openNew(n.dataset.new);
   const o = e.target.closest('[data-open]'); if(o){ const ty=o.dataset.open; return ty==='breast'?openBreast():openSimpleTimer(ty); }
   const ed = e.target.closest('[data-edit]'); if(ed) return openEdit(ed.dataset.edit);
+  const gt = e.target.closest('[data-gt]'); if(gt){ growthTab=gt.dataset.gt; return renderGrowth(); }
+  const ms = e.target.closest('[data-ms]'); if(ms) return toggleMilestone(ms.dataset.ms);
   const tb = e.target.closest('.tabs button'); if(tb){ tab=tb.dataset.tab; render(); window.scrollTo(0,0); }
 });
 $('#langBtn').onclick = () => { S.settings.lang = S.settings.lang==='ar'?'en':'ar'; persist(); render(); refreshPush(); };
@@ -868,6 +910,121 @@ function askWho(){
   openSheet(`<h2>👤 ${t('whoTitle')}</h2><div class="small muted">${t('whoSub')}</div>
     <div class="row" style="margin-top:16px"><button class="btn" data-who="dad" style="padding:16px">👨🏻 ${t('dad')}</button><button class="btn" data-who="mom" style="padding:16px">👩🏻 ${t('mom')}</button></div>
     <button class="btn ghost block" data-who="other">${t('otherWho')}</button>`, () => bindWho(sheet));
+}
+
+// ---------- age-based helpers ----------
+function autoInterval(){ const m=(ageParts()||{months:0}).months; return m<1?2.5 : m<3?3 : m<6?3.5 : 4; }
+function learnedInterval(){
+  const since=Date.now()-3*864e5;
+  const f=entries().filter(e=>TYPES[e.type]?.feed && e.t>since).map(e=>e.t).sort((a,b)=>a-b);
+  const gaps=[]; for(let i=1;i<f.length;i++){ const g=(f[i]-f[i-1])/3600e3; if(g>=0.5 && g<=8) gaps.push(g); }
+  if(gaps.length<4) return null;
+  const avg=gaps.reduce((a,b)=>a+b,0)/gaps.length; return Math.min(5, Math.max(1.5, Math.round(avg*4)/4));
+}
+function feedInterval(){
+  const p=profile(); const mode=p.feedMode||'auto';
+  if(mode==='manual') return {mode, h:+p.feedInterval||0};
+  if(mode==='learn'){ const l=learnedInterval(); return {mode, h:l??autoInterval(), fallback:l==null}; }
+  return {mode, h:autoInterval()};
+}
+function fmDesc(){ const f=feedInterval(); if(f.mode==='manual') return t('fmManualD'); return t(f.mode==='learn'?(f.fallback?'fmLearnFew':'fmLearnD'):'fmAutoD').replace('{h}', f.h); }
+function syncEffInterval(){ // the server uses this for the next-feed notification
+  const h=feedInterval().h; const p=profile();
+  if(Math.abs((p.feedIntervalEff??-1)-h)>0.01) put({...p, feedIntervalEff:h});
+}
+function wakeWindow(){ // minutes [min,max]
+  const d=(ageParts()||{days:0}).days;
+  if(d<28) return [35,60]; if(d<84) return [60,90]; if(d<150) return [75,120]; if(d<210) return [120,180];
+  if(d<300) return [150,210]; if(d<420) return [180,240]; return [240,360];
+}
+function wwText([a,b]){ const f=m=>m<60?m+' '+t('min'):(m%60?(m/60).toFixed(1):m/60)+' '+t('h'); return f(a)+' – '+f(b); }
+
+// WHO growth standards (girls): LMS → percentile
+function ageDaysAt(ts){ const b=profile().birth; if(!b) return null; const [y,m,d]=b.split('-').map(Number); return Math.max(0, Math.round((ts-new Date(y,m-1,d).getTime())/864e5)); }
+function lms(key, days){
+  const tb = typeof WHO_GIRLS!=='undefined' && WHO_GIRLS[key]; if(!tb || days==null || days>731) return null;
+  let i=0; while(i<tb.length-1 && tb[i+1][0]<=days) i++;
+  const a=tb[i], b=tb[Math.min(i+1,tb.length-1)]; const f = b[0]===a[0]?0:(days-a[0])/(b[0]-a[0]);
+  return [1,2,3].map(k=>a[k]+(b[k]-a[k])*f);
+}
+function whoValue(key, days, z){ const r=lms(key,days); if(!r) return null; const [L,M,S]=r; return L===0? M*Math.exp(S*z) : M*Math.pow(1+L*S*z, 1/L); }
+function normCdf(z){ const t1=1/(1+0.2316419*Math.abs(z)); const d=0.3989423*Math.exp(-z*z/2); const p=d*t1*(0.3193815+t1*(-0.3565638+t1*(1.781478+t1*(-1.821256+t1*1.330274)))); return z>0?1-p:p; }
+function percentile(key, days, y){ const r=lms(key,days); if(!r||!y) return null; const [L,M,S]=r; const z = L===0? Math.log(y/M)/S : (Math.pow(y/M,L)-1)/(L*S); return Math.max(1, Math.min(99, Math.round(normCdf(z)*100))); }
+
+// ---------- milestones ----------
+const MILESTONES = [
+  ['smile',1,2,'أول ابتسامة اجتماعية','First social smile'],
+  ['coo',1.5,3,'تصدر أصوات (مناغاة)','Coos and makes sounds'],
+  ['head',2,4,'ترفع راسها وهي على بطنها','Holds head up on tummy'],
+  ['laugh',3,4,'تضحك بصوت','Laughs out loud'],
+  ['reach',3,5,'تمد يدها للألعاب','Reaches for toys'],
+  ['rollTB',4,6,'تتقلب من بطنها لظهرها','Rolls tummy to back'],
+  ['rollBT',5,7,'تتقلب من ظهرها لبطنها','Rolls back to tummy'],
+  ['sit',6,8,'تجلس بدون سند','Sits without support'],
+  ['babble',6,9,'تبربر (با با، ما ما)','Babbles (ba-ba, ma-ma)'],
+  ['name',6,9,'تلتفت لما تسمع اسمها','Responds to her name'],
+  ['crawl',7,10,'تحبي','Crawls'],
+  ['stand',8,11,'توقف وهي ماسكة شي','Pulls to stand'],
+  ['pincer',9,12,'تمسك الأشياء الصغيرة بإصبعين','Pincer grasp'],
+  ['wave',9,12,'تسوي باي باي','Waves bye-bye'],
+  ['cruise',9,13,'تمشي وهي ماسكة الأثاث','Cruises along furniture'],
+  ['word',10,14,'أول كلمة','First word'],
+  ['point',12,15,'تأشر على الأشياء','Points at things'],
+  ['steps',11,15,'أول خطوات','First steps'],
+  ['walk',13,17,'تمشي لحالها كويس','Walks well alone'],
+  ['words',12,18,'تقول كذا كلمة','Says several words'],
+];
+const EXPECT = {
+  ar:['أول شهر: نوم كثير ورضعات كل ٢-٣ ساعات. تشوف الوجوه القريبة وتنتبه للأصوات. الكثير من الحضن والتلامس يطمّنها.',
+      'تبدأ تبتسم لكم وتناغي. ترفع راسها شوي على بطنها. الصحيان يطول تدريجياً.',
+      'تتابع الأشياء بعيونها وتضحك أحياناً. وقت البطن يقوّي رقبتها. ممكن يبدأ نومها الليلي يطول.',
+      'تمسك الألعاب وتحطها في فمها وتضحك بصوت. ممكن يتغير نومها مؤقتاً (تراجع ٤ شهور).',
+      'تتقلب وتمد يدها لكل شي. تستمتع باللعب معكم وتعرف وجوه أهلها.',
+      'تتقلب في الاتجاهين وتجلس بمساعدة. بداية الأكل الصلب بعد استشارة الطبيب.',
+      'تجلس لحالها تقريباً وتبربر. ممكن يبدأ قلق الغرباء.',
+      'تحاول تحبي وتنقل الأشياء من يد ليد. تفهم كلمة "لا" أحياناً.',
+      'تحبي وتوقف وهي ماسكة. انتبهوا للأمان في البيت.',
+      'تمسك الأشياء الصغيرة بإصبعين وتسوي باي باي. تحب الألعاب المتكررة مثل الاستغماية.',
+      'تمشي ماسكة الأثاث وممكن تقول أول كلمة.',
+      'تقلّدكم وتفهم كلمات بسيطة. ممكن تاخذ أول خطوات.',
+      'سنة كاملة! أغلب البنات يبدون يمشون بين ١٢ و١٥ شهر، وكل طفلة لها وقتها.'],
+  en:['First month: lots of sleep and feeds every 2–3 hours. She watches nearby faces and turns to sounds. Plenty of cuddles help her feel safe.',
+      'She starts smiling at you and cooing, and lifts her head a little on her tummy. Awake times slowly get longer.',
+      'She follows objects with her eyes and may laugh. Tummy time builds neck strength. Night sleep may start to stretch.',
+      'She grabs toys, mouths them and laughs out loud. Sleep may change for a while (the 4-month regression).',
+      'She rolls and reaches for everything, enjoys playing with you and knows family faces.',
+      'Rolls both ways and sits with help. Solids can start after checking with your doctor.',
+      'Sits mostly alone and babbles. Stranger anxiety may begin.',
+      'Tries to crawl and passes things between hands. May understand "no" sometimes.',
+      'Crawls and pulls to stand. Time to baby-proof the house.',
+      'Pincer grasp and waving bye-bye. Loves repetitive games like peekaboo.',
+      'Cruises along furniture and may say a first word.',
+      'Copies you and understands simple words. First steps may come.',
+      'One year! Most girls start walking between 12 and 15 months, and every child has her own pace.']
+};
+function msRec(k){ const r=S.records['ms-'+k]; return r && !r.deleted ? r : null; }
+function toggleMilestone(k){
+  const r = msRec(k);
+  if(r){ if(confirm(t('del')+'?')) put({...r, deleted:true}); render(); return; }
+  openSheet(`<h2>⭐ ${esc(MILESTONES.find(m=>m[0]===k)[S.settings.lang==='ar'?3:4])}</h2><label>${t('msDateQ')}</label>
+    <input type="date" id="msD" value="${dayKey(Date.now())}"><button class="btn block" id="msSave">${t('save')}</button>`, () => {
+    $('#msSave').onclick = () => { const v=$('#msD').value||dayKey(Date.now()); const [y,m,d]=v.split('-').map(Number);
+      put({id:'ms-'+k, kind:'ms', key:k, t:new Date(y,m-1,d,12).getTime()}); toast(t('saved')); closeSheet(); };
+  });
+}
+function renderMilestones(seg){
+  const a = ageParts()||{months:0, days:0}; const mo = a.days/30.44; const L=S.settings.lang==='ar'?3:4;
+  const row = m => { const r=msRec(m[0]); return `<button class="item" style="width:100%;text-align:start" data-ms="${m[0]}">
+    <div style="font-size:22px">${r?'✅':'⬜️'}</div><div class="grow"><div class="ttl">${esc(m[L])}</div>
+    <div class="det">${r?new Date(r.t).toLocaleDateString(loc(),{day:'numeric',month:'long',year:'numeric'}):t('msTypical').replace('{a}',m[1]).replace('{b}',m[2])}</div></div></button>`; };
+  const done = MILESTONES.filter(m=>msRec(m[0]));
+  const now = MILESTONES.filter(m=>!msRec(m[0]) && m[1]-1<=mo && mo<=m[2]+1);
+  const next = MILESTONES.filter(m=>!msRec(m[0]) && m[1]-1>mo).slice(0,4);
+  const later = MILESTONES.filter(m=>!msRec(m[0]) && mo>m[2]+1);
+  const sec = (title, list) => list.length?`<h2>${title}</h2><div class="card" style="padding:4px 12px">${list.map(row).join('')}</div>`:'';
+  const ex = EXPECT[S.settings.lang][Math.min(12, a.months)];
+  view.innerHTML = seg + `<div class="card" style="background:var(--pink-soft)"><b>🗓️ ${t('expectTitle')}</b><div class="small" style="margin-top:6px;line-height:1.6">${ex}</div></div>`
+    + sec(t('msNow'), now.concat(later)) + sec(t('msNext'), next) + sec(t('msDone'), done);
 }
 
 // ---------- boot ----------

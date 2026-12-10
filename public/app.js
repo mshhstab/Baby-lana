@@ -35,6 +35,7 @@ const T = {
     sinceBirth:'من الولادة', total:'المجموع', sessions:'جلسات', avg:'المتوسط',
     edit:'تعديل', noGrowth:'سجّل أول قياس للوزن أو الطول.', addGrowth:'إضافة قياس',
     solidsLater:'قسم الأكل الصلب يظهر تلقائياً من عمر ٦ شهور.',
+    clearChat:'مسح المحادثة', clearChatQ:'تبي تمسح المحادثة؟ أسئلة الطبيب المحفوظة بتبقى.',
     ask:'اسأل عن لانا', askSub:'مساعد ذكي يجاوب من سجلها', askPh:'اكتب سؤالك...', send:'إرسال',
     aiDisclaimer:'⚠️ هذا مساعد ذكي للمعلومات العامة وليس نصيحة طبية. في أي قلق أو طوارئ تواصل مع الطبيب مباشرة.',
     aiNeedsSync:'المساعد يحتاج المزامنة العائلية. فعّلها من الإعدادات أولاً.', aiNoKey:'المساعد مو مفعّل بعد: لازم تضيف مفتاح Gemini في Cloudflare.',
@@ -81,6 +82,7 @@ const T = {
     sinceBirth:'since birth', total:'Total', sessions:'sessions', avg:'Average',
     edit:'Edit', noGrowth:'Add the first weight or height measurement.', addGrowth:'Add measurement',
     solidsLater:'Solids appear automatically from 6 months.',
+    clearChat:'Clear chat', clearChatQ:'Clear the chat? Saved doctor questions are kept.',
     ask:'Ask about Lana', askSub:'Smart assistant that reads her log', askPh:'Type your question...', send:'Send',
     aiDisclaimer:'⚠️ This assistant gives general information, not medical advice. For any concern or emergency, contact your doctor directly.',
     aiNeedsSync:'The assistant needs family sync. Turn it on in Settings first.', aiNoKey:'Assistant not set up yet: add a Gemini key in Cloudflare.',
@@ -748,7 +750,7 @@ function openChat(){
       ? `<div style="align-self:flex-end;max-width:85%;background:var(--pink);color:#fff;padding:10px 12px;border-radius:16px 16px 4px 16px">${esc(m.text)}
           <div><button class="small" data-dq="${i}" style="color:#fff;opacity:.85;margin-top:4px">${t('saveForDoc')}</button></div></div>`
       : `<div style="align-self:flex-start;max-width:90%;background:var(--bg);border:1px solid var(--line);padding:10px 12px;border-radius:16px 16px 16px 4px;line-height:1.6">${md(m.text)}</div>`).join('');
-    openSheet(`<h2>🤖 ${t('ask')}</h2>
+    openSheet(`<h2 style="justify-content:space-between"><span>🤖 ${t('ask')}</span>${chatLog.length&&!busy?`<button id="chatClear" class="small muted" style="font-weight:600">🗑️ ${t('clearChat')}</button>`:''}</h2>
       <div class="small muted" style="margin-bottom:10px">${t('aiDisclaimer')}</div>
       ${!S.family?`<div class="card small">${t('aiNeedsSync')}</div>`:`
       <div id="chatBox" style="display:flex;flex-direction:column;gap:10px;min-height:120px;max-height:50vh;overflow:auto">${msgs}
@@ -761,6 +763,7 @@ function openChat(){
         try{ const text = await aiCall({mode:'chat', question:q, history:chatLog.slice(-9,-1)}); chatLog.push({role:'model', text}); }
         catch(e){ chatLog.push({role:'model', text: e.message==='nokey'?t('aiNoKey'):t('aiErr')}); }
         saveChat(); draw(false); };
+      const cc=$('#chatClear'); if(cc) cc.onclick=()=>{ if(confirm(t('clearChatQ'))){ chatLog=[]; saveChat(); draw(false); } };
       const sb=$('#chatSend'); if(sb) sb.onclick=()=>send($('#chatIn').value);
       const ci=$('#chatIn'); if(ci) ci.onkeydown=e=>{ if(e.key==='Enter') send(ci.value); };
       sheet.querySelectorAll('[data-sugg]').forEach(b=>b.onclick=()=>send(t(b.dataset.sugg)));

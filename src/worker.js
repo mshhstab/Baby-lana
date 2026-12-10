@@ -164,6 +164,7 @@ async function sendPush(env, v, row, msg, origin) {
     'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high',
     Authorization: `vapid t=${head}.${body}.${sig}, k=${v.pub}` } });
   if (r.status === 404 || r.status === 410) await env.DB.prepare('DELETE FROM subs WHERE endpoint=?1').bind(row.endpoint).run();
+  try { await kvSet(env, 'plog:' + row.device, JSON.stringify({ at: Date.now(), status: r.status, tag: msg.tag, err: r.status >= 300 ? (await r.text()).slice(0, 200) : '' })); } catch {}
   return r.status;
 }
 async function pushFamily(env, fam, build, { exceptDevice, origin } = {}) {
@@ -173,7 +174,7 @@ async function pushFamily(env, fam, build, { exceptDevice, origin } = {}) {
   for (const row of results) {
     if (exceptDevice && row.device === exceptDevice) continue;
     const msg = build(row.lang === 'en' ? 'en' : 'ar'); if (!msg) continue;
-    try { out.push(await sendPush(env, v, row, msg, origin)); } catch (e) { out.push('err ' + e.message); }
+    try { out.push(await sendPush(env, v, row, msg, origin)); } catch (e) { out.push('err ' + e.message); try { await kvSet(env, 'plog:' + row.device, JSON.stringify({ at: Date.now(), err: e.message, tag: msg.tag })); } catch {} }
   }
   return out;
 }

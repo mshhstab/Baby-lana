@@ -1,4 +1,4 @@
-# Baby Lana 👶🏻
+# Baby Lana 👶🏽
 
 Bilingual (Arabic / English) baby tracker PWA for iPhone: breastfeeding L/R timer, bottle, solids (from 6 months), sleep timer, diapers, pumping, growth charts, medicine, temperature, notes, daily stats, next-feed countdown, and family sync between phones.
 

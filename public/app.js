@@ -20,7 +20,7 @@ const T = {
     time:'الوقت', endTime:'وقت الانتهاء', duration:'المدة (دقائق)', text:'النص',
     leftMl:'يسار (مل)', rightMl:'يمين (مل)',
     feeds:'رضعات', sleepHours:'ساعات نوم', diapers:'حفاظات', bottleMl:'مل رضّاعة',
-    last7:'آخر ٧ أيام', todaySummary:'ملخص اليوم', noEntries:'ما فيه تسجيلات بعد. ابدأ من الرئيسية 👶🏻',
+    last7:'آخر ٧ أيام', todaySummary:'ملخص اليوم', noEntries:'ما فيه تسجيلات بعد. ابدأ من الرئيسية 👶🏽',
     baby:'البيبي', babyName:'اسم البيبي', birth:'تاريخ الميلاد', language:'اللغة',
     feedInterval:'الفترة بين الرضعات (ساعات)', showAll:'إظهار كل الأقسام مهما كان العمر',
     sync:'المزامنة العائلية', syncOff:'المزامنة مو مفعلة. فعّلها عشان تشوفون نفس البيانات على جوالين.',
@@ -73,7 +73,7 @@ const T = {
     time:'Time', endTime:'End time', duration:'Duration (min)', text:'Text',
     leftMl:'Left (ml)', rightMl:'Right (ml)',
     feeds:'Feeds', sleepHours:'Sleep hours', diapers:'Diapers', bottleMl:'Bottle ml',
-    last7:'Last 7 days', todaySummary:'Today', noEntries:'Nothing logged yet. Start from Home 👶🏻',
+    last7:'Last 7 days', todaySummary:'Today', noEntries:'Nothing logged yet. Start from Home 👶🏽',
     baby:'Baby', babyName:"Baby's name", birth:'Birth date', language:'Language',
     feedInterval:'Hours between feeds', showAll:'Show all sections regardless of age',
     sync:'Family sync', syncOff:'Sync is off. Turn it on to share the same data on two phones.',
@@ -112,7 +112,7 @@ const T = {
 };
 
 const TYPES = {
-  breast:{ic:'🤱', col:'--feed', feed:true},
+  breast:{ic:'🤱🏽', col:'--feed', feed:true},
   bottle:{ic:'🍼', col:'--feed', feed:true},
   solids:{ic:'🥣', col:'--feed', feed:true, minMonths:6},
   sleep:{ic:'😴', col:'--sleep'},
@@ -866,7 +866,7 @@ function bindWho(root){
 function askWho(){
   if(S.settings.who || !bg.hidden) return;
   openSheet(`<h2>👤 ${t('whoTitle')}</h2><div class="small muted">${t('whoSub')}</div>
-    <div class="row" style="margin-top:16px"><button class="btn" data-who="dad" style="padding:16px">👨 ${t('dad')}</button><button class="btn" data-who="mom" style="padding:16px">👩 ${t('mom')}</button></div>
+    <div class="row" style="margin-top:16px"><button class="btn" data-who="dad" style="padding:16px">👨🏽 ${t('dad')}</button><button class="btn" data-who="mom" style="padding:16px">👩🏽 ${t('mom')}</button></div>
     <button class="btn ghost block" data-who="other">${t('otherWho')}</button>`, () => bindWho(sheet));
 }
 

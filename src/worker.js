@@ -78,7 +78,7 @@ async function ask(req, env) {
   } else {
     contents.push({ role: 'user', parts: [{ text: `DATA:\n${ctx}\n\n${SUMMARY[lang]}` }] });
   }
-  const body = JSON.stringify({ systemInstruction: { parts: [{ text: SYS[lang] }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 800 } });
+  const body = JSON.stringify({ systemInstruction: { parts: [{ text: SYS[lang] }] }, contents, generationConfig: { temperature: 0.4 } });
   const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL, ...MODELS] : MODELS;
   let last = '';
   for (const m of models) {

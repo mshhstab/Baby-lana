@@ -40,6 +40,7 @@ const T = {
     notifInstall:'لازم تفتح التطبيق من أيقونته على الشاشة الرئيسية (مو من Safari) عشان تقدر تفعل الإشعارات.',
     notifDenied:'الإشعارات مرفوضة. فعّلها من إعدادات الآيفون ← الإشعارات ← Baby Lana.', notifSent:'انرسل، بيوصلك خلال ثواني',
     notifUnsupported:'هذا الجهاز ما يدعم الإشعارات. يحتاج iOS 16.4 أو أحدث.',
+    fellAsleep:'متى نامت؟', wokeUp:'متى صحت؟', minsAgo:'قبل {m} د',
     feedMode:'طريقة حساب الفترة', fmAuto:'حسب العمر', fmLearn:'من رضعاتها', fmManual:'يدوي',
     fmAutoD:'تتغير تلقائياً مع عمرها: {h} ساعة الحين.', fmLearnD:'متوسط الفترة بين رضعاتها في آخر ٣ أيام: {h} ساعة الحين.', fmLearnFew:'ما فيه رضعات كفاية للحساب، نستخدم حسب العمر مؤقتاً: {h} ساعة.', fmManualD:'الفترة اللي تحددها:',
     nextNap:'النومة الجاية', napWindow:'فترة الصحيان المناسبة لعمرها {a}', napNow:'وقت النوم', napBetween:'بين {a} و {b}',
@@ -98,6 +99,7 @@ const T = {
     notifInstall:'Open the app from its Home Screen icon (not Safari) to enable notifications.',
     notifDenied:'Notifications are blocked. Enable them in iPhone Settings → Notifications → Baby Lana.', notifSent:'Sent, should arrive in seconds',
     notifUnsupported:'This device does not support notifications. Needs iOS 16.4 or later.',
+    fellAsleep:'When did she fall asleep?', wokeUp:'When did she wake up?', minsAgo:'{m} min ago',
     feedMode:'How the interval is set', fmAuto:'By age', fmLearn:'From her feeds', fmManual:'Manual',
     fmAutoD:'Changes automatically with her age: {h} h now.', fmLearnD:'Average gap between her feeds over the last 3 days: {h} h now.', fmLearnFew:'Not enough feeds yet, using age-based for now: {h} h.', fmManualD:'Your interval:',
     nextNap:'Next nap', napWindow:'Wake window for her age {a}', napNow:'Nap time', napBetween:'between {a} and {b}',
@@ -303,15 +305,19 @@ function todayCard(){
 function daySum(key){
   const [a,b,c]=key.split('-').map(Number); const s0=new Date(a,b-1,c).getTime(), s1=s0+864e5;
   const r={feeds:0,sleep:0,diapers:0,ml:0,breastMin:0};
+  const iv=[];
   for(const e of entries()){
-    if(e.type==='sleep'){ const st=Math.max(e.t,s0), en=Math.min(e.end||e.t,s1); if(en>st) r.sleep+=en-st; continue; }
+    if(e.type==='sleep'){ const st=Math.max(e.t,s0), en=Math.min(e.end||e.t,s1); if(en>st) iv.push([st,en]); continue; }
     if(e.t<s0||e.t>=s1) continue;
     if(TYPES[e.type]?.feed) r.feeds++;
     if(e.type==='diaper') r.diapers++;
     if(e.type==='bottle') r.ml += +e.data.ml||0;
     if(e.type==='breast') r.breastMin += ((e.data.L||0)+(e.data.R||0))/60;
   }
-  const tm=timers(); if(tm.sleep){ const st=Math.max(tm.sleep.start,s0), en=Math.min(Date.now(),s1); if(en>st) r.sleep+=en-st; }
+  const tm=timers(); if(tm.sleep){ const st=Math.max(tm.sleep.start,s0), en=Math.min(Date.now(),s1); if(en>st) iv.push([st,en]); }
+  // merge overlapping sleep intervals so nothing is counted twice
+  iv.sort((a,b)=>a[0]-b[0]); let ce=-Infinity;
+  for(const [a,b] of iv){ const st=Math.max(a,ce); if(b>st) r.sleep+=b-st; ce=Math.max(ce,b); }
   return r;
 }
 
@@ -561,12 +567,13 @@ function openSimpleTimer(type){ // sleep / pump / tummy
   const cur = timers()[type];
   if(!cur){
     openSheet(`<h2>${bub(type)} ${typeName(type)}</h2>${type==='tummy'?tummyInfo()+`<div class="small muted">${t('soundNote')}</div>`:''}
-      <button class="btn block" id="tStart">▶︎ ${t('start')}</button>
+      ${type==='sleep'?`<div class="small muted" style="margin:8px 2px 6px">${t('fellAsleep')}</div>${agoChips('sstart')}`:`<button class="btn block" id="tStart">▶︎ ${t('start')}</button>`}
       <div class="muted small" style="text-align:center;margin-top:16px">— ${t('save')} —</div>
       ${formFields(type, {t:Date.now(), end: type==='sleep'?Date.now():undefined, data:{}})}
       <button class="btn ghost block" id="fSave">${t('save')}</button>`, () => {
-      $('#tStart').onclick = () => { if(type==='tummy'){ unlockAudio(); setTimers({[type]:{start:Date.now()}}); return openSimpleTimer(type); } setTimers({[type]:{start:Date.now()}}); closeSheet(); };
-      $('#fSave').onclick = () => { const e=readForm(type,{id:uid(),kind:'entry',type}); if(e){ put(e); toast(t('saved')); closeSheet(); } };
+      sheet.querySelectorAll('[data-sstart]').forEach(b=>b.onclick=()=>{ setTimers({sleep:{start:Date.now()-(+b.dataset.sstart)*60000}}); closeSheet(); });
+      const ts=$('#tStart'); if(ts) ts.onclick = () => { if(type==='tummy'){ unlockAudio(); setTimers({[type]:{start:Date.now()}}); return openSimpleTimer(type); } setTimers({[type]:{start:Date.now()}}); closeSheet(); };
+      $('#fSave').onclick = () => { const e=readForm(type,{id:uid(),kind:'entry',type}); if(e){ type==='sleep'?saveSleep(e):put(e); toast(t('saved')); closeSheet(); } };
     });
     return;
   }
@@ -575,11 +582,19 @@ function openSimpleTimer(type){ // sleep / pump / tummy
     <div class="muted small" style="text-align:center">${t('start')}: ${hm(cur.start)}</div>
     ${type==='tummy'?`<div id="tReach" class="small" style="text-align:center;font-weight:700;margin-top:6px"></div>`+tummyInfo():''}
     ${type==='pump'?`<div class="row"><div><label>${t('leftMl')}</label><input id="pL" type="number" inputmode="numeric"></div><div><label>${t('rightMl')}</label><input id="pR" type="number" inputmode="numeric"></div></div>`:''}
-    <div class="row" style="margin-top:16px"><button class="btn ghost" id="tDis">${t('discard')}</button><button class="btn" id="tStop">■ ${t('finish')}</button></div>`, () => {
+    ${type==='sleep'?`<div class="small muted" style="margin:16px 2px 6px">${t('wokeUp')}</div>${agoChips('sstop',[0,5,10,15])}
+      <button class="btn ghost block" id="tDis" style="margin-top:12px">${t('discard')}</button>`
+    :`<div class="row" style="margin-top:16px"><button class="btn ghost" id="tDis">${t('discard')}</button><button class="btn" id="tStop">■ ${t('finish')}</button></div>`}`, () => {
+    sheet.querySelectorAll('[data-sstop]').forEach(b=>b.onclick=()=>{
+      const end = Math.max(cur.start, Date.now()-(+b.dataset.sstop)*60000);
+      setTimers({sleep:null});
+      if(end-cur.start >= 60000){ saveSleep({id:uid(), kind:'entry', type:'sleep', t:cur.start, end, data:{}}); toast(t('saved')); }
+      closeSheet(); });
     $('#tDis').onclick = () => { setTimers({[type]:null}); closeSheet(); };
-    $('#tStop').onclick = () => {
+    const tsp=$('#tStop'); if(tsp) tsp.onclick = () => {
       const now = Date.now(), data = {};
       if(type==='pump'){ data.L=+$('#pL').value||0; data.R=+$('#pR').value||0; data.min=Math.round((now-cur.start)/60000); }
+      if(type==='sleep' && now-cur.start < 60000){ setTimers({[type]:null}); closeSheet(); return; } // accidental tap
       put({id:uid(), kind:'entry', type, t:cur.start, end:now, data});
       setTimers({[type]:null}); toast(t('saved')); closeSheet();
     };
@@ -590,6 +605,23 @@ function openSimpleTimer(type){ // sleep / pump / tummy
     if(sess && el2>=sess){ const r=$('#tReach'); if(r) r.textContent=t('tummyReached'); if(!rang){ rang=true; chime(); } } },1000);
 }
 
+function agoChips(attr, mins=[0,5,10,15,30]){
+  return `<div class="chips">${mins.map(m=>`<button class="btn ${m?'ghost':''}" data-${attr}="${m}">${m?t('minsAgo').replace('{m}',m):t('now')}</button>`).join('')}</div>`;
+}
+// Save a sleep, merging it with any sleep it overlaps or that is less than 5 minutes away (one continuous sleep)
+function saveSleep(e){
+  const GAP = 5*60000; let st=e.t, en=e.end||e.t; const absorbed=[];
+  let changed=true;
+  while(changed){ changed=false;
+    for(const o of entries()){ if(o.type!=='sleep' || o.id===e.id || absorbed.includes(o)) continue;
+      const os=o.t, oe=o.end||o.t;
+      if(os <= en+GAP && oe >= st-GAP){ st=Math.min(st,os); en=Math.max(en,oe); absorbed.push(o); changed=true; } } }
+  if(!absorbed.length){ put(e); return; }
+  const keep = absorbed.concat([e]).sort((a,b)=>a.t-b.t)[0];
+  for(const o of absorbed) if(o!==keep) put({...o, deleted:true});
+  if(keep!==e && S.records[e.id]) put({...S.records[e.id], deleted:true});
+  put({...keep, t:st, end:en});
+}
 function seg(name, opts, val){
   return `<div class="seg" data-seg="${name}">${opts.map(o=>`<button type="button" data-v="${o}" class="${o===val?'on':''}">${t(o)}</button>`).join('')}</div>`;
 }
@@ -645,7 +677,7 @@ function openEdit(id){
   openSheet(`<h2>${bub(e.type)} ${typeName(e.type)}</h2>${formFields(e.type,e)}
     <div class="row" style="margin-top:16px"><button class="btn danger" id="fDel">${t('del')}</button><button class="btn" id="fSave">${t('save')}</button></div>`, () => {
     bindSeg();
-    $('#fSave').onclick = () => { const n=readForm(e.type,{...e}); if(n){ put(n); toast(t('saved')); closeSheet(); } };
+    $('#fSave').onclick = () => { const n=readForm(e.type,{...e}); if(n){ e.type==='sleep'?saveSleep(n):put(n); toast(t('saved')); closeSheet(); } };
     $('#fDel').onclick = () => { if(confirm(t('confirmDel'))){ put({...e, deleted:true}); toast(t('deleted')); closeSheet(); } };
   });
 }

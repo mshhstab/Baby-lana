@@ -146,3 +146,6 @@ svg.chart text{fill:var(--muted);font-size:12px}
 .chat-input{position:sticky;bottom:calc(70px + var(--safe-b));display:flex;gap:8px;margin-top:14px;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:999px}
 .chat-input input{border:0;background:transparent;padding:8px 12px}
 .chat-input .btn{flex:none}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips .btn{flex:1 1 28%;padding:12px 6px;font-size:15px}

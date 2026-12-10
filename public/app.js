@@ -35,6 +35,18 @@ const T = {
     sinceBirth:'من الولادة', total:'المجموع', sessions:'جلسات', avg:'المتوسط',
     edit:'تعديل', noGrowth:'سجّل أول قياس للوزن أو الطول.', addGrowth:'إضافة قياس',
     solidsLater:'قسم الأكل الصلب يظهر تلقائياً من عمر ٦ شهور.',
+    ask:'اسأل عن لانا', askSub:'مساعد ذكي يجاوب من سجلها', askPh:'اكتب سؤالك...', send:'إرسال',
+    aiDisclaimer:'⚠️ هذا مساعد ذكي للمعلومات العامة وليس نصيحة طبية. في أي قلق أو طوارئ تواصل مع الطبيب مباشرة.',
+    aiNeedsSync:'المساعد يحتاج المزامنة العائلية. فعّلها من الإعدادات أولاً.', aiNoKey:'المساعد مو مفعّل بعد: لازم تضيف مفتاح Gemini في Cloudflare.',
+    aiErr:'صار خطأ، جرّب مرة ثانية بعد شوي.', thinking:'يفكر...',
+    morning:'ملخص الصباح', morningWait:'يجهز ملخص أمس...', refresh:'تحديث',
+    saveForDoc:'📌 احفظ للطبيب', savedForDoc:'انحفظ في أسئلة الطبيب', docQs:'أسئلة الطبيب', docQsEmpty:'ما فيه أسئلة محفوظة.', addQ:'أضف سؤال', done:'تم',
+    alerts:'يستاهل تنتبه', 
+    alFeverUrgent:'حرارة {c}° وعمرها أقل من ٣ شهور. تواصل مع الطبيب أو الطوارئ الحين.',
+    alFever:'حرارة {c}° في آخر ٢٤ ساعة. راقبها، وإذا استمرت أو معها أعراض ثانية كلّم الطبيب.',
+    alWet:'سجلت {n} حفاظات مبللة بس في آخر ٢٤ ساعة. المعتاد ٦ أو أكثر بعد أول أسبوع، تأكد إنها ترضع كفاية.',
+    alNoFeed:'آخر رضعة قبل {h}. المواليد يحتاجون رضعة كل ٢-٣ ساعات.',
+    sugg1:'هل رضاعتها كافية؟', sugg2:'كيف نومها هالأسبوع؟', sugg3:'وش أتوقع في عمرها الحين؟',
     tummy:'وقت البطن', tummyGoal:'هدف اليوم', tummyDone:'خلصت اليوم', tummySession:'الجلسة المقترحة', tummyReached:'خلصت الجلسة المقترحة 👏', tip:'نصيحة', soundNote:'بيطلع صوت تنبيه لما تخلص الجلسة المقترحة. خلّ الجوال مو على الصامت.',
   },
   en: {
@@ -69,6 +81,18 @@ const T = {
     sinceBirth:'since birth', total:'Total', sessions:'sessions', avg:'Average',
     edit:'Edit', noGrowth:'Add the first weight or height measurement.', addGrowth:'Add measurement',
     solidsLater:'Solids appear automatically from 6 months.',
+    ask:'Ask about Lana', askSub:'Smart assistant that reads her log', askPh:'Type your question...', send:'Send',
+    aiDisclaimer:'⚠️ This assistant gives general information, not medical advice. For any concern or emergency, contact your doctor directly.',
+    aiNeedsSync:'The assistant needs family sync. Turn it on in Settings first.', aiNoKey:'Assistant not set up yet: add a Gemini key in Cloudflare.',
+    aiErr:'Something went wrong, try again shortly.', thinking:'Thinking...',
+    morning:'Morning summary', morningWait:"Preparing yesterday's summary...", refresh:'Refresh',
+    saveForDoc:'📌 Save for doctor', savedForDoc:'Saved to doctor questions', docQs:'Doctor questions', docQsEmpty:'No saved questions.', addQ:'Add question', done:'Done',
+    alerts:'Worth a look',
+    alFeverUrgent:'Temperature {c}° and she is under 3 months. Contact your doctor or ER now.',
+    alFever:'Temperature {c}° in the last 24h. Keep watching; call the doctor if it persists or with other symptoms.',
+    alWet:'Only {n} wet diapers logged in the last 24h. 6+ is typical after the first week; check she is feeding enough.',
+    alNoFeed:'Last feed was {h} ago. Newborns usually feed every 2–3 hours.',
+    sugg1:'Is she feeding enough?', sugg2:'How is her sleep this week?', sugg3:'What should I expect at her age?',
     tummy:'Tummy time', tummyGoal:"Today's goal", tummyDone:'Done today', tummySession:'Suggested session', tummyReached:'Suggested session done 👏', tip:'Tip', soundNote:'A chime plays when the suggested session ends. Keep the phone off silent.',
   }
 };
@@ -227,7 +251,9 @@ function renderHome(){
       <div class="card">${sleepCard}</div>
       <div class="card"><div class="ic">🧷</div><div class="v">${lastDiaper?ago(lastDiaper.t):t('none')}</div><div class="k">${t('lastDiaper')}</div></div>
     </div>
+    ${alertsCard()}
     ${nf}
+    ${aiCards()}
     ${act?`<h2>${t('active')}</h2><div class="card">${act}</div>`:''}
     <h2>${t('quick')}</h2>
     <div class="actions">${quick.map(ty=>`<button class="act" data-new="${ty}">${bub(ty)}<span>${typeName(ty)}</span></button>`).join('')}</div>
@@ -636,6 +662,127 @@ async function sync(manual){
 setInterval(()=>{ if(document.visibilityState==='visible') sync(); }, 20000);
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible'){ sync(); render(); } });
 
+// ---------- alerts (local rules, no AI) ----------
+function alertsCard(){
+  const a = ageParts() || {days:0, months:0}; const now = Date.now(), day = now-864e5; const out = [];
+  const temps = entries().filter(e=>e.type==='temp' && e.t>day && +e.data.c);
+  const maxT = temps.length ? Math.max(...temps.map(e=>+e.data.c)) : 0;
+  if(maxT >= 38 && a.months < 3) out.push(t('alFeverUrgent').replace('{c}', maxT));
+  else if(maxT >= 38) out.push(t('alFever').replace('{c}', maxT));
+  const dia = entries().filter(e=>e.type==='diaper' && e.t>day);
+  const wet = dia.filter(e=>['wet','mixed'].includes(e.data.kind)).length;
+  const loggedSince = entries().length && entries()[entries().length-1].t < day; // has a full day of logging
+  if(a.days >= 6 && loggedSince && dia.length && wet < 6) out.push(t('alWet').replace('{n}', wet));
+  const lf = entries().find(e=>TYPES[e.type]?.feed);
+  if(lf && a.months < 2 && now-lf.t > 4*3600e3 && !timers().breast) out.push(t('alNoFeed').replace('{h}', dur(now-lf.t)));
+  if(!out.length) return '';
+  return `<div class="card" style="margin-top:10px;border-color:#f2b6b6;background:color-mix(in srgb,#e45b5b 8%,var(--card))">
+    <b>⚠️ ${t('alerts')}</b>${out.map(x=>`<div class="small" style="margin-top:6px">• ${esc(x)}</div>`).join('')}</div>`;
+}
+
+// ---------- AI assistant (Gemini via Worker; only anonymous numbers are sent) ----------
+function aiContext(){
+  const a = ageParts() || {days:0}; const now = Date.now();
+  const recent = entries().filter(e=>e.t > now-48*3600e3 && e.type!=='note').map(e=>{
+    const d = e.data||{}; const r = {type:e.type, hoursAgo:+((now-e.t)/3600e3).toFixed(1)};
+    if(e.end) r.minutes = Math.round((e.end-e.t)/60000);
+    if(e.type==='breast'){ r.leftMin=Math.round((d.L||0)/60); r.rightMin=Math.round((d.R||0)/60); }
+    if(e.type==='bottle'){ r.ml=d.ml; r.milk=d.kind; }
+    if(e.type==='diaper') r.kind=d.kind;
+    if(e.type==='pump'){ r.ml=(+d.L||0)+(+d.R||0); }
+    if(e.type==='temp') r.celsius=d.c;
+    if(e.type==='med'){ r.medicine=d.name; r.dose=d.dose; }
+    if(e.type==='solids'){ r.food=d.food; r.reaction=d.reaction; }
+    return r; });
+  const days=[]; for(let i=6;i>=0;i--){ const k=dayKey(now-i*864e5); const s=daySum(k); days.push({daysAgo:i, feeds:s.feeds, sleepHours:+(s.sleep/3600e3).toFixed(1), diapers:s.diapers, bottleMl:s.ml, breastMin:Math.round(s.breastMin)}); }
+  const g = entries().filter(e=>e.type==='growth').slice(0,3).map(e=>({daysAgo:Math.round((now-e.t)/864e5), kg:e.data.w, cm:e.data.h, headCm:e.data.hc}));
+  const tm = timers();
+  return {ageDays:a.days, sex:'female', running:{sleeping:!!tm.sleep, feeding:!!tm.breast}, last48h:recent, last7days:days, growth:g, tummyMinutesToday:tummyToday()};
+}
+async function aiCall(body){
+  const res = await fetch('/api/ask', {method:'POST', headers:{'content-type':'application/json'},
+    body: JSON.stringify({family:S.family, lang:S.settings.lang, context:aiContext(), ...body})});
+  const j = await res.json().catch(()=>({}));
+  if(res.status===503) throw new Error('nokey');
+  if(!res.ok || !j.text) throw new Error(j.error||'err');
+  return j.text;
+}
+function md(txt){ return esc(txt).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^[\-\*] /gm,'• ').replace(/\n/g,'<br>'); }
+
+function aiCards(){
+  const sum = S.records['sum-'+dayKey(Date.now())];
+  const qs = Object.values(S.records).filter(r=>r.kind==='dq' && !r.deleted && !r.done).length;
+  const morning = S.family && (sum?.text || morningPending) ? `<div class="card" style="margin-top:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><b>☀️ ${t('morning')}</b>
+      ${sum?.text?`<button class="small muted" id="sumRefresh">↻ ${t('refresh')}</button>`:''}</div>
+      <div class="small" style="margin-top:8px;line-height:1.6">${sum?.text?md(sum.text):t('morningWait')}</div></div>` : '';
+  setTimeout(bindAiCards, 0);
+  return `${morning}<div class="row" style="margin-top:10px">
+    <button class="card" id="askBtn" style="text-align:start;display:flex;gap:10px;align-items:center;flex:2">
+      <div style="font-size:26px">🤖</div><div><b>${t('ask')}</b><div class="small muted">${t('askSub')}</div></div></button>
+    <button class="card" id="docBtn" style="flex:1;text-align:center"><div style="font-size:22px">📋</div><div class="small"><b>${t('docQs')}</b>${qs?` (${qs})`:''}</div></button></div>`;
+}
+function bindAiCards(){
+  const a=$('#askBtn'); if(a) a.onclick=openChat;
+  const d=$('#docBtn'); if(d) d.onclick=openDocQs;
+  const r=$('#sumRefresh'); if(r) r.onclick=()=>morningSummary(true);
+}
+let morningPending=false;
+async function morningSummary(force){
+  if(!S.family || morningPending) return;
+  const id='sum-'+dayKey(Date.now());
+  if(!force && (S.records[id] || new Date().getHours() < 6)) return;
+  const y=dayKey(Date.now()-864e5); const [a,b,c]=y.split('-').map(Number); const y0=new Date(a,b-1,c).getTime();
+  if(!entries().some(e=>e.t>=y0)) return; // nothing logged since yesterday
+  morningPending=true; if(tab==='home' && bg.hidden) renderHome();
+  try{ const text = await aiCall({mode:'summary'}); put({id, kind:'summary', text}); }
+  catch(e){ if(force) toast(e.message==='nokey'?t('aiNoKey'):t('aiErr')); }
+  morningPending=false; if(tab==='home' && bg.hidden) renderHome();
+}
+
+let chatLog = JSON.parse(localStorage.getItem('babylana.chat')||'[]');
+function saveChat(){ localStorage.setItem('babylana.chat', JSON.stringify(chatLog.slice(-30))); }
+function openChat(){
+  const draw = (busy) => {
+    const msgs = chatLog.map((m,i)=> m.role==='user'
+      ? `<div style="align-self:flex-end;max-width:85%;background:var(--pink);color:#fff;padding:10px 12px;border-radius:16px 16px 4px 16px">${esc(m.text)}
+          <div><button class="small" data-dq="${i}" style="color:#fff;opacity:.85;margin-top:4px">${t('saveForDoc')}</button></div></div>`
+      : `<div style="align-self:flex-start;max-width:90%;background:var(--bg);border:1px solid var(--line);padding:10px 12px;border-radius:16px 16px 16px 4px;line-height:1.6">${md(m.text)}</div>`).join('');
+    openSheet(`<h2>🤖 ${t('ask')}</h2>
+      <div class="small muted" style="margin-bottom:10px">${t('aiDisclaimer')}</div>
+      ${!S.family?`<div class="card small">${t('aiNeedsSync')}</div>`:`
+      <div id="chatBox" style="display:flex;flex-direction:column;gap:10px;min-height:120px;max-height:50vh;overflow:auto">${msgs}
+        ${busy?`<div class="muted small">${t('thinking')}</div>`:''}</div>
+      ${!chatLog.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">${['sugg1','sugg2','sugg3'].map(k=>`<button class="btn ghost small" data-sugg="${k}" style="padding:8px 12px">${t(k)}</button>`).join('')}</div>`:''}
+      <div class="row" style="margin-top:12px"><input id="chatIn" placeholder="${t('askPh')}" style="flex:3" ${busy?'disabled':''}><button class="btn" id="chatSend" style="flex:1" ${busy?'disabled':''}>${t('send')}</button></div>`}`,
+    () => {
+      const box=$('#chatBox'); if(box) box.scrollTop=box.scrollHeight;
+      const send = async (q) => { q=(q||'').trim(); if(!q) return; chatLog.push({role:'user', text:q}); saveChat(); draw(true);
+        try{ const text = await aiCall({mode:'chat', question:q, history:chatLog.slice(-9,-1)}); chatLog.push({role:'model', text}); }
+        catch(e){ chatLog.push({role:'model', text: e.message==='nokey'?t('aiNoKey'):t('aiErr')}); }
+        saveChat(); draw(false); };
+      const sb=$('#chatSend'); if(sb) sb.onclick=()=>send($('#chatIn').value);
+      const ci=$('#chatIn'); if(ci) ci.onkeydown=e=>{ if(e.key==='Enter') send(ci.value); };
+      sheet.querySelectorAll('[data-sugg]').forEach(b=>b.onclick=()=>send(t(b.dataset.sugg)));
+      sheet.querySelectorAll('[data-dq]').forEach(b=>b.onclick=()=>{ put({id:uid(), kind:'dq', text:chatLog[+b.dataset.dq].text, t:Date.now()}); toast(t('savedForDoc')); });
+    });
+  };
+  draw(false);
+}
+function openDocQs(){
+  const qs = Object.values(S.records).filter(r=>r.kind==='dq' && !r.deleted).sort((a,b)=>(a.done?1:0)-(b.done?1:0) || b.t-a.t);
+  openSheet(`<h2>📋 ${t('docQs')}</h2>
+    ${qs.length?`<div class="card" style="padding:4px 12px">${qs.map(q=>`<div class="item"><button data-qdone="${q.id}" style="font-size:20px">${q.done?'✅':'⬜️'}</button>
+      <div class="grow" style="${q.done?'text-decoration:line-through;opacity:.6':''}">${esc(q.text)}</div><button data-qdel="${q.id}" class="muted">✕</button></div>`).join('')}</div>`
+      :`<div class="empty" style="padding:20px">${t('docQsEmpty')}</div>`}
+    <div class="row" style="margin-top:12px"><input id="qIn" placeholder="${t('addQ')}" style="flex:3"><button class="btn" id="qAdd" style="flex:1">＋</button></div>`, () => {
+    $('#qAdd').onclick=()=>{ const v=$('#qIn').value.trim(); if(v){ put({id:uid(), kind:'dq', text:v, t:Date.now()}); openDocQs(); } };
+    sheet.querySelectorAll('[data-qdone]').forEach(b=>b.onclick=()=>{ const r=S.records[b.dataset.qdone]; put({...r, done:!r.done}); openDocQs(); });
+    sheet.querySelectorAll('[data-qdel]').forEach(b=>b.onclick=()=>{ const r=S.records[b.dataset.qdel]; put({...r, deleted:true}); openDocQs(); });
+  });
+}
+
 // ---------- boot ----------
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
-render(); sync();
+render(); sync().then(()=>morningSummary());
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') setTimeout(()=>morningSummary(), 3000); });

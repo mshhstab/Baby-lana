@@ -40,6 +40,7 @@ const T = {
     notifInstall:'لازم تفتح التطبيق من أيقونته على الشاشة الرئيسية (مو من Safari) عشان تقدر تفعل الإشعارات.',
     notifDenied:'الإشعارات مرفوضة. فعّلها من إعدادات الآيفون ← الإشعارات ← Baby Lana.', notifSent:'انرسل، بيوصلك خلال ثواني',
     notifUnsupported:'هذا الجهاز ما يدعم الإشعارات. يحتاج iOS 16.4 أو أحدث.',
+    medGivenAt:'انعطت {t}',
     meds:'أدوية لانا', medNext:'الجرعة الجاية', giveNow:'أعطيتها الحين ✅', givenBy:'✅ أعطاها {w} {t}', medDueIn:'بعد {d}', medDueNow:'حان وقتها',
     medAdd:'➕ أضف دواء من وصفة الدكتور', medOnce:'جرعة مرة وحدة', medNew:'دواء جديد', medName:'اسم الدواء', medEvery:'كل كم ساعة', medDays:'كم يوم', medFirst:'أول جرعة',
     medDone:'🎉 خلص الكورس', medAll:'كل الجرعات', medStop:'إيقاف الدواء', medStopQ:'توقف هذا الدواء؟ الجرعات المسجلة تبقى في السجل.', medOf:'{a} من {b}', medInfo:'{d} · كل {e} ساعات · {k} أيام', back:'رجوع',
@@ -102,6 +103,7 @@ const T = {
     notifInstall:'Open the app from its Home Screen icon (not Safari) to enable notifications.',
     notifDenied:'Notifications are blocked. Enable them in iPhone Settings → Notifications → Baby Lana.', notifSent:'Sent, should arrive in seconds',
     notifUnsupported:'This device does not support notifications. Needs iOS 16.4 or later.',
+    medGivenAt:'Given {t}',
     meds:"Lana's medicines", medNext:'Next dose', giveNow:'Given now ✅', givenBy:'✅ Given by {w} {t}', medDueIn:'in {d}', medDueNow:'due now',
     medAdd:"➕ Add a doctor's prescription", medOnce:'One-off dose', medNew:'New medicine', medName:'Medicine name', medEvery:'Every how many hours', medDays:'How many days', medFirst:'First dose',
     medDone:'🎉 Course finished', medAll:'All doses', medStop:'Stop medicine', medStopQ:'Stop this medicine? Logged doses stay in the log.', medOf:'{a} of {b}', medInfo:'{d} · every {e} h · {k} days', back:'Back',
@@ -469,7 +471,7 @@ function renderSettings(){
 const bg = $('#sheetBg'), sheet = $('#sheet');
 let sheetTick = null;
 function openSheet(html, onMount){
-  sheet.innerHTML = `<div class="grab"></div>`+html; bg.hidden = false; onMount && onMount();
+  sheet.dataset.kind = ''; sheet.innerHTML = `<div class="grab"></div>`+html; bg.hidden = false; onMount && onMount();
 }
 function closeSheet(){ bg.hidden = true; sheet.innerHTML=''; clearInterval(sheetTick); sheetTick=null; render(); }
 bg.addEventListener('click', e => { if(e.target===bg) closeSheet(); });
@@ -750,6 +752,7 @@ async function sync(manual){
     for(const r of j.records){ const cur=S.records[r.id]; if(!cur || (r.updatedAt||0)>(cur.updatedAt||0)){ S.records[r.id]=r; changed=true; } }
     S.cursor = j.cursor; S.lastSync = Date.now(); persist();
     if((changed||manual) && bg.hidden) render();
+    else if(changed && sheet.dataset.kind==='meds') openMeds(); // partner gave a dose: lock the button here too
   }catch(e){ if(manual) toast(t('syncErr')); }
   finally{ syncing=false; }
 }
@@ -1076,6 +1079,8 @@ const courses = () => Object.values(S.records).filter(r=>r.kind==='medcourse' &&
 const courseDoses = c => entries().filter(e=>e.type==='med' && e.data?.course===c.id).sort((a,b)=>a.t-b.t);
 const courseTotal = c => Math.max(1, Math.round(c.days*24/c.every));
 const courseNext = c => { const d=courseDoses(c); return d.length ? d[d.length-1].t + c.every*3600e3 : c.start; };
+// after a dose, the give button stays locked until 1 hour before the next dose (on both phones, via sync)
+const courseLocked = c => courseDoses(c).length>0 && Date.now() < courseNext(c) - 3600e3;
 const courseDone = c => courseDoses(c).length >= courseTotal(c);
 const activeCourses = () => courses().filter(c=>!courseDone(c)).sort((a,b)=>courseNext(a)-courseNext(b));
 function dueText(c){ const d=courseNext(c)-Date.now(); return hm(courseNext(c))+' · '+(d>0?t('medDueIn').replace('{d}',dur(d)):t('medDueNow')); }
@@ -1096,7 +1101,8 @@ function courseCard(c){
     <div style="height:8px;border-radius:4px;background:var(--line);margin:10px 0 6px;overflow:hidden"><div style="height:100%;width:${Math.round(d.length/tot*100)}%;background:var(--med)"></div></div>
     ${last?`<div class="small" style="color:#3aa883;font-weight:600">${t('givenBy').replace('{w}',last.by?esc(whoName(last.by)):'').replace('{t}',hm(last.t))}</div>`:''}
     ${done?`<div style="margin-top:6px">${t('medDone')}</div>`:`<div style="margin-top:6px">${t('medNext')}: <b style="color:var(--med)">${dueText(c)}</b></div>
-      <button class="btn block" data-give="${c.id}" style="background:#3aa883">${t('giveNow')}</button>`}
+      ${courseLocked(c) ? `<div class="btn block" aria-disabled="true" style="background:var(--soft);color:#3aa883;text-align:center;cursor:default">✅ ${t('medGivenAt').replace('{t}',hm(last.t))}</div>`
+        : `<button class="btn block" data-give="${c.id}" style="background:#3aa883">${t('giveNow')}</button>`}`}
     <details class="small muted" style="margin-top:10px"><summary>${t('medAll')}</summary>${d.map((x,i)=>`${i+1}. ${new Date(x.t).toLocaleDateString(loc(),{weekday:'short'})} ${hm(x.t)}${x.by?' · '+esc(whoName(x.by)):''}`).join('<br>')||'—'}
       <div><button class="small" data-stop="${c.id}" style="color:#e45b5b;margin-top:8px">${t('medStop')}</button></div></details>
   </div>`;
@@ -1106,9 +1112,10 @@ function openMeds(){
   openSheet(`<h2>💊 ${t('meds')}</h2>${list.map(courseCard).join('')}
     <button class="btn block" id="mcAdd">${t('medAdd')}</button>
     <button class="btn ghost block" id="mcOnce">${t('medOnce')}</button>`, () => {
+    sheet.dataset.kind = 'meds';
     $('#mcAdd').onclick = openAddCourse;
     $('#mcOnce').onclick = () => openNew('med', true);
-    sheet.querySelectorAll('[data-give]').forEach(b=>b.onclick=()=>{ const c=S.records[b.dataset.give];
+    sheet.querySelectorAll('[data-give]').forEach(b=>b.onclick=()=>{ const c=S.records[b.dataset.give]; if(courseLocked(c)) return openMeds();
       put({id:uid(), kind:'entry', type:'med', t:Date.now(), data:{name:c.name, dose:c.dose, course:c.id}}); toast(t('saved')); openMeds(); });
     sheet.querySelectorAll('[data-stop]').forEach(b=>b.onclick=()=>{ if(confirm(t('medStopQ'))){ put({...S.records[b.dataset.stop], stopped:true}); openMeds(); } });
   });

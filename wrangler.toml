@@ -1,6 +1,6 @@
 # Separate deployment for the multi-family version. The family's live app (worker "baby-lana")
 # is not touched by this file: different Worker name and a different D1 database.
-name = "lana-app"
+name = "mihaad-app"
 main = "src/worker.js"
 compatibility_date = "2026-12-01"
 
@@ -10,14 +10,14 @@ binding = "ASSETS"
 run_worker_first = ["/api/*"]
 
 # Create the database in the EU jurisdiction (PDPL transfer assessment), then paste its id here:
-#   npx wrangler d1 create lana-app --jurisdiction eu
+#   npx wrangler d1 create mihaad-app --jurisdiction eu
 [[d1_databases]]
 binding = "DB"
-database_name = "lana-app"
+database_name = "mihaad-app"
 
 [vars]
 GEMINI_MODEL = "gemini-2.5-flash-lite"
-MAIL_FROM = "Baby Lana <login@example.com>"
+MAIL_FROM = "Mihaad <login@example.com>"
 
 [triggers]
 crons = ["*/5 * * * *"]

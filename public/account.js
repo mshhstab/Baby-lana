@@ -1,4 +1,4 @@
-/* Baby Lana accounts: email code sign-in, consent, family members and invites, export and deletion.
+/* Mihaad accounts: email code sign-in, consent, family members and invites, export and deletion.
    Loaded before app.js; only defines functions and strings, which app.js calls at run time. */
 'use strict';
 
@@ -9,7 +9,7 @@ const T_ACC = {
     signIn:'تسجيل الدخول', email:'الإيميل', sendCode:'أرسل الرمز', codeSent:'أرسلنا رمز من ٦ أرقام إلى', code:'الرمز',
     verify:'دخول', wrongCode:'الرمز غلط، باقي لك {n} محاولات', expired:'الرمز انتهى، اطلب رمز جديد', tooMany:'محاولات كثيرة، جرب بعد ربع ساعة',
     mailErr:'ما قدرنا نرسل الإيميل، جرب بعد شوي', netErr:'فيه مشكلة اتصال، جرب مرة ثانية',
-    consentTitle:'قبل ما نبدأ', consentBody:'لانا تحفظ بيانات صحة طفلك (الرضاعة، النوم، الحفاظات، الأدوية، الحرارة، النمو) على خوادم Cloudflare في أوروبا، عشان تتزامن بين جوالات عائلتك. ما نبيع البيانات ولا نعرض إعلانات، وتقدر تصدّرها أو تحذفها نهائياً في أي وقت.',
+    consentTitle:'قبل ما نبدأ', consentBody:'مهاد يحفظ بيانات صحة طفلك (الرضاعة، النوم، الحفاظات، الأدوية، الحرارة، النمو) على خوادم Cloudflare في أوروبا، عشان تتزامن بين جوالات عائلتك. ما نبيع البيانات ولا نعرض إعلانات، وتقدر تصدّرها أو تحذفها نهائياً في أي وقت.',
     consentAi:'المساعد الذكي يرسل أرقام بدون اسم إلى Google Gemini عشان يرد عليك.',
     consentCheck:'أنا ولي أمر الطفل، وقرأت سياسة الخصوصية وأوافق على حفظ هذي البيانات ومعالجتها.', privacy:'سياسة الخصوصية', agree:'موافق، كمّل',
     famTitle:'عائلتك', famCreate:'إنشاء عائلة جديدة', famJoinHint:'إذا عائلتك موجودة، اطلب من صاحب الحساب رابط دعوة وافتحه من هذا الجوال.',
@@ -22,14 +22,14 @@ const T_ACC = {
     exportCloud:'تصدير كل بيانات العائلة', deleteFam:'حذف العائلة وكل بياناتها', deleteAcc:'حذف حسابي نهائياً',
     deleteQ:'هذا يحذف {x} من الخادم نهائياً ولا يمكن التراجع. اكتب "حذف" للتأكيد:', deleteWord:'حذف', deleted:'تم الحذف',
     joined:'انضممت للعائلة ✅', inviteBad:'رابط الدعوة منتهي أو مستخدم. اطلب رابط جديد.', joinNeedsLogin:'سجّل دخول عشان تنضم للعائلة.',
-    viewerNote:'أنت مشاهد: تشوف كل شي بس ما تقدر تسجل.', plusNeeded:'هذي الميزة من لانا بلس.', pilot:'نسخة تجريبية: كل المزايا مفتوحة'
+    viewerNote:'أنت مشاهد: تشوف كل شي بس ما تقدر تسجل.', plusNeeded:'هذي الميزة من مهاد بلس.', pilot:'نسخة تجريبية: كل المزايا مفتوحة'
   },
   en: {
     account:'Account & family', signInWhy:'Sign in to sync your baby’s log across your family’s phones and keep a backup.',
     signIn:'Sign in', email:'Email', sendCode:'Send code', codeSent:'We sent a 6-digit code to', code:'Code',
     verify:'Sign in', wrongCode:'Wrong code, {n} tries left', expired:'Code expired, request a new one', tooMany:'Too many tries, wait 15 minutes',
     mailErr:'Could not send the email, try again soon', netErr:'Connection problem, try again',
-    consentTitle:'Before we start', consentBody:'Lana stores your baby’s health log (feeds, sleep, diapers, medicine, temperature, growth) on Cloudflare servers in Europe so it syncs between your family’s phones. We never sell data or show ads, and you can export or permanently delete it at any time.',
+    consentTitle:'Before we start', consentBody:'Mihaad stores your baby’s health log (feeds, sleep, diapers, medicine, temperature, growth) on Cloudflare servers in Europe so it syncs between your family’s phones. We never sell data or show ads, and you can export or permanently delete it at any time.',
     consentAi:'The AI assistant sends anonymous numbers (no name) to Google Gemini to answer you.',
     consentCheck:'I am the child’s parent or guardian, I have read the privacy policy, and I agree to this data being stored and processed.', privacy:'Privacy policy', agree:'Agree and continue',
     famTitle:'Your family', famCreate:'Create a new family', famJoinHint:'If your family already exists, ask its owner for an invite link and open it on this phone.',
@@ -42,7 +42,7 @@ const T_ACC = {
     exportCloud:'Export all family data', deleteFam:'Delete family and all its data', deleteAcc:'Delete my account permanently',
     deleteQ:'This permanently deletes {x} from the server and cannot be undone. Type "delete" to confirm:', deleteWord:'delete', deleted:'Deleted',
     joined:'You joined the family ✅', inviteBad:'This invite link expired or was used. Ask for a new one.', joinNeedsLogin:'Sign in to join the family.',
-    viewerNote:'You are a viewer: you can see everything but not log.', plusNeeded:'This is a Lana Plus feature.', pilot:'Pilot: all features unlocked'
+    viewerNote:'You are a viewer: you can see everything but not log.', plusNeeded:'This is a Mihaad Plus feature.', pilot:'Pilot: all features unlocked'
   }
 };
 
@@ -198,7 +198,7 @@ async function exportCloud(){
   try{
     const res = await fetch('/api/family/export?family='+encodeURIComponent(S.family), {headers:{authorization:'Bearer '+S.auth.token}});
     if(!res.ok) throw new Error(res.status);
-    const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = 'baby-lana-family-'+dayKey(Date.now())+'.json'; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = 'mihaad-family-'+dayKey(Date.now())+'.json'; a.click();
   }catch(e){ toast(t('netErr')); }
 }
 
@@ -224,7 +224,7 @@ async function openMembers(){
         $('#invOut').innerHTML = `<div class="card" style="margin-top:12px"><div class="small muted">${t('inviteReady')}</div>
           <div class="ltr small" style="word-break:break-all;margin:8px 0;user-select:all">${esc(v.url)}</div>
           <div class="row">${navigator.share?`<button class="btn" id="invShare">${t('share')}</button>`:''}<button class="btn ghost" id="invCopy">${t('copy')}</button></div></div>`;
-        const sh=$('#invShare'); if(sh) sh.onclick=()=>navigator.share({title:'Baby Lana', url:v.url}).catch(()=>{});
+        const sh=$('#invShare'); if(sh) sh.onclick=()=>navigator.share({title:'Mihaad', url:v.url}).catch(()=>{});
         $('#invCopy').onclick=()=>navigator.clipboard.writeText(v.url).then(()=>toast(t('copied')));
       }catch(e){ toast(t('netErr')); }
     });

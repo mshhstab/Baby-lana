@@ -1,4 +1,4 @@
-/* Baby Lana — local-first baby tracker with optional family cloud sync */
+/* Mihaad — local-first baby tracker with optional family cloud sync */
 'use strict';
 
 // ---------- i18n ----------
@@ -38,7 +38,7 @@ const T = {
     notif:'الإشعارات', notifOn:'الإشعارات مفعّلة على هذا الجوال', notifEnable:'تفعيل الإشعارات', notifTest:'إرسال إشعار تجريبي', notifOff:'إيقاف الإشعارات',
     notifWhat:'بيوصلك: وقت الرضعة الجاية، لما أحد ثاني يسجل رضعة أو حفاظ، وتنبيهات الحرارة وقلة الحفاظات المبللة.',
     notifInstall:'لازم تفتح التطبيق من أيقونته على الشاشة الرئيسية (مو من Safari) عشان تقدر تفعل الإشعارات.',
-    notifDenied:'الإشعارات مرفوضة. فعّلها من إعدادات الآيفون ← الإشعارات ← Baby Lana.', notifSent:'انرسل، بيوصلك خلال ثواني',
+    notifDenied:'الإشعارات مرفوضة. فعّلها من إعدادات الآيفون ← الإشعارات ← Mihaad.', notifSent:'انرسل، بيوصلك خلال ثواني',
     notifUnsupported:'هذا الجهاز ما يدعم الإشعارات. يحتاج iOS 16.4 أو أحدث.',
     tempErr:'اكتب الحرارة بالدرجة المئوية، مثل 37.5',
     medGivenAt:'انعطت {t}',
@@ -102,7 +102,7 @@ const T = {
     notif:'Notifications', notifOn:'Notifications are on for this phone', notifEnable:'Enable notifications', notifTest:'Send test notification', notifOff:'Turn off notifications',
     notifWhat:'You will get: next feed time, when someone else logs a feed or diaper, and alerts for fever and few wet diapers.',
     notifInstall:'Open the app from its Home Screen icon (not Safari) to enable notifications.',
-    notifDenied:'Notifications are blocked. Enable them in iPhone Settings → Notifications → Baby Lana.', notifSent:'Sent, should arrive in seconds',
+    notifDenied:'Notifications are blocked. Enable them in iPhone Settings → Notifications → Mihaad.', notifSent:'Sent, should arrive in seconds',
     notifUnsupported:'This device does not support notifications. Needs iOS 16.4 or later.',
     tempErr:'Enter the temperature in °C, e.g. 37.5',
     medGivenAt:'Given {t}',
@@ -455,7 +455,7 @@ function renderSettings(){
     <h2>💾 ${t('backup')}</h2>
     <div class="card"><button class="list-btn" id="exp">${t('exportData')}<span>⬇️</span></button>
       <label class="list-btn" style="margin:0;color:var(--ink);font-size:16px">${t('importData')}<span>⬆️</span><input id="imp" type="file" accept="application/json" hidden></label></div>
-    <div class="small muted" style="text-align:center;margin:24px 0">Baby Lana · v1</div>`;
+    <div class="small muted" style="text-align:center;margin:24px 0">مهاد · Mihaad · v1</div>`;
   const saveP = () => { const r={...profile(), name:$('#sName').value.trim(), birth:$('#sBirth').value, feedInterval:parseFloat($('#sInt').value)||0}; put(r); $('#babyName').textContent=r.name; $('#babyAge').textContent=ageText(); };
   ['#sName','#sBirth','#sInt'].forEach(s=>$(s).addEventListener('change', ()=>{ saveP(); syncEffInterval(); }));
   document.querySelectorAll('[data-sex]').forEach(b=>b.onclick=()=>{ put({...profile(), sex:b.dataset.sex}); render(); });
@@ -730,8 +730,8 @@ function toast(msg){ const el=$('#toast'); el.textContent=msg; el.hidden=false; 
 
 // ---------- backup ----------
 function exportData(){
-  const blob = new Blob([JSON.stringify({app:'baby-lana', v:1, exported:Date.now(), records:S.records},null,1)],{type:'application/json'});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'baby-lana-'+dayKey(Date.now())+'.json'; a.click();
+  const blob = new Blob([JSON.stringify({app:'mihaad', v:1, exported:Date.now(), records:S.records},null,1)],{type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'mihaad-'+dayKey(Date.now())+'.json'; a.click();
 }
 function importData(ev){
   const f = ev.target.files[0]; if(!f) return;

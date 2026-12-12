@@ -1,4 +1,4 @@
-// Accounts for Baby Lana: email one-time codes, sessions, families with roles, invites, export and deletion.
+// Accounts for Mihaad: email one-time codes, sessions, families with roles, invites, export and deletion.
 // Secrets never stored in clear: session tokens, login codes and invite tokens are kept as SHA-256 hashes.
 
 export const POLICY_VERSION = 1;
@@ -34,7 +34,7 @@ const audit = (env, user, family, action) => env.DB.prepare('INSERT INTO audit (
 // ---------- email delivery ----------
 // Uses Resend (RESEND_API_KEY + MAIL_FROM). On localhost with no key, the code is returned in the response for testing.
 async function sendCode(env, email, code, lang, origin) {
-  const subject = lang === 'en' ? `Baby Lana sign-in code: ${code}` : `رمز الدخول إلى لانا: ${code}`;
+  const subject = lang === 'en' ? `Mihaad sign-in code: ${code}` : `رمز الدخول إلى مهاد: ${code}`;
   const text = lang === 'en'
     ? `Your sign-in code is ${code}\nIt expires in 10 minutes. If you did not ask for it, ignore this email.`
     : `رمز الدخول: ${code}\nينتهي خلال ١٠ دقائق. إذا ما طلبته تجاهل هذي الرسالة.`;
@@ -44,7 +44,7 @@ async function sendCode(env, email, code, lang, origin) {
   }
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ from: env.MAIL_FROM || 'Baby Lana <login@example.com>', to: [email], subject, text })
+    body: JSON.stringify({ from: env.MAIL_FROM || 'Mihaad <login@example.com>', to: [email], subject, text })
   });
   if (!r.ok) throw new Error('mail ' + r.status);
   return {};
@@ -280,6 +280,6 @@ async function exportFamily(req, env, url) {
   const { results } = await env.DB.prepare('SELECT data FROM records WHERE family=?1').bind(m.family).all();
   const records = {}; for (const r of results) { const x = JSON.parse(r.data); records[x.id] = x; }
   return new Response(JSON.stringify({ exported: new Date().toISOString(), family: m.family, records }), {
-    headers: { 'content-type': 'application/json', 'content-disposition': 'attachment; filename="baby-lana-export.json"', 'cache-control': 'no-store' }
+    headers: { 'content-type': 'application/json', 'content-disposition': 'attachment; filename="mihaad-export.json"', 'cache-control': 'no-store' }
   });
 }

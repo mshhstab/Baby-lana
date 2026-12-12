@@ -1,4 +1,4 @@
-// Baby Lana API: accounts (src/auth.js), per-family sync, AI assistant and push. Static files are served from ./public.
+// Mihaad API: accounts (src/auth.js), per-family sync, AI assistant and push. Static files are served from ./public.
 import { authApi, requireMember, AUTH_SCHEMA, json } from './auth.js';
 export default {
   async scheduled(ev, env, ctx) { ctx.waitUntil(cron(env)); },
@@ -331,7 +331,7 @@ async function pushApi(req, env, url) {
   if (url.pathname === '/api/push/test') {
     const row = await env.DB.prepare('SELECT * FROM subs WHERE endpoint=?1 AND family=?2').bind(String(b.endpoint || ''), fam).first();
     if (!row) return json({ error: 'not subscribed' }, 404);
-    const st = await sendPush(env, v, row, { title: PT[row.lang === 'en' ? 'en' : 'ar'].test, body: 'Baby Lana 👶🏻', tag: 'test' }, url.origin);
+    const st = await sendPush(env, v, row, { title: PT[row.lang === 'en' ? 'en' : 'ar'].test, body: 'Mihaad 👶🏻', tag: 'test' }, url.origin);
     return json({ status: st }, st < 300 ? 200 : 502);
   }
   return json({ error: 'not found' }, 404);

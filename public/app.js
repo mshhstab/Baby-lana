@@ -151,7 +151,7 @@ const TYPES = {
 const LS = 'babylana.v1';
 const DEF = {
   settings:{lang:'ar', showAll:false},
-  family:null, cursor:0, lastSync:0, dirty:{},
+  family:null, role:null, auth:null, pendingJoin:null, cursor:0, lastSync:0, dirty:{},
   records:{
     profile:{id:'profile', kind:'profile', name:'Lana', birth:'2026-12-03', feedInterval:2.5, updatedAt:0},
     timers:{id:'timers', kind:'timers', breast:null, sleep:null, pump:null, tummy:null, updatedAt:0},
@@ -165,13 +165,14 @@ function load(){
 }
 function persist(){ localStorage.setItem(LS, JSON.stringify(S)); }
 const L = () => T[S.settings.lang];
-const t = k => L()[k] ?? k;
+const t = k => L()[k] ?? T_ACC[S.settings.lang]?.[k] ?? k;
 const profile = () => S.records.profile;
 const timers = () => S.records.timers;
 const entries = () => Object.values(S.records).filter(r => r.kind==='entry' && !r.deleted).sort((a,b)=>b.t-a.t);
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 
 function put(rec){
+  if(S.role==='viewer'){ toast(t('viewerNote')); return; }
   if(rec.kind==='entry' && !rec.by && S.settings.who) rec.by = S.settings.who;
   rec.updatedAt = Date.now();
   S.records[rec.id] = rec; S.dirty[rec.id] = 1; persist(); scheduleSync();
@@ -414,7 +415,6 @@ function lineChart(pts,col,key){
 
 function renderSettings(){
   const p = profile();
-  const fam = S.family;
   view.innerHTML = `
     <h2>👤 ${t('whoTitle')}</h2>
     <div class="card"><div class="small muted">${t('whoSub')}</div>
@@ -434,17 +434,8 @@ function renderSettings(){
     </div>
     <h2>${t('language')}</h2>
     <div class="seg"><button data-lang="ar" class="${S.settings.lang==='ar'?'on':''}">العربية</button><button data-lang="en" class="${S.settings.lang==='en'?'on':''}">English</button></div>
-    <h2>☁️ ${t('sync')}</h2>
-    <div class="card">${fam ? `
-      <div><b>✅ ${t('syncOn')}</b></div>
-      <label>${t('familyCode')}</label><div class="ltr" style="font-size:22px;font-weight:800;letter-spacing:2px;user-select:all">${esc(fam)}</div>
-      <div class="small muted" style="margin-top:6px">${t('shareCode')}</div>
-      <div class="small muted" style="margin-top:6px">${t('lastSync')}: ${S.lastSync?hm(S.lastSync):t('none')}</div>
-      <div class="row" style="margin-top:12px"><button class="btn" id="syncNow">${t('syncNow')}</button><button class="btn ghost" id="leave">${t('leave')}</button></div>`
-      : `<div class="small muted">${t('syncOff')}</div>
-      <button class="btn block" id="createFam">${t('createFamily')}</button>
-      <button class="btn ghost block" id="joinFam" style="margin-top:8px">${t('joinFamily')}</button>`}
-    </div>
+    <h2>☁️ ${t('account')}</h2>
+    <div class="card" id="accCard">${accountCardHtml()}</div>
     <h2>🔔 ${t('notif')}</h2><div class="card" id="notifCard">${notifCardHtml()}</div>
     <h2>📲 ${t('install')}</h2><div class="card small">${t('installSteps')}</div>
     <h2>💾 ${t('backup')}</h2>
@@ -456,13 +447,7 @@ function renderSettings(){
   document.querySelectorAll('[data-fm]').forEach(b=>b.onclick=()=>{ put({...profile(), feedMode:b.dataset.fm}); syncEffInterval(); render(); });
   $('#sAll').onchange = e => { S.settings.showAll = e.target.checked; persist(); render(); };
   document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{ S.settings.lang=b.dataset.lang; persist(); render(); refreshPush(); });
-  if(fam){
-    $('#syncNow').onclick = () => sync(true);
-    $('#leave').onclick = () => { if(confirm(t('leave')+'?')){ currentSub().then(sub=>{ if(sub){ fetch('/api/push/unsubscribe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({family:S.family, endpoint:sub.endpoint})}).finally(()=>sub.unsubscribe()); } }).catch(()=>{}).finally(()=>{ S.family=null; S.cursor=0; pushSub=null; persist(); render(); }); } };
-  } else {
-    $('#createFam').onclick = () => { const c=newCode(); startFamily(c); };
-    $('#joinFam').onclick = () => { const c=(prompt(t('enterCode'))||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,''); if(c.length>=8) startFamily(c.match(/.{1,4}/g).join('-')); };
-  }
+  bindAccountCard();
   bindWho(view);
   bindNotif();
   $('#exp').onclick = exportData;
@@ -740,30 +725,20 @@ function importData(ev){
 }
 
 // ---------- family sync ----------
-function newCode(){
-  const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const r=crypto.getRandomValues(new Uint8Array(12));
-  return Array.from(r,x=>a[x%a.length]).join('').match(/.{4}/g).join('-');
-}
-function startFamily(code){
-  S.family = code; S.cursor = 0; for(const id in S.records) S.dirty[id]=1; persist(); sync(true).then(()=>{ render(); refreshPush(); askWho(); });
-}
 let syncTimer=null, syncing=false;
 function scheduleSync(){ if(!S.family) return; clearTimeout(syncTimer); syncTimer=setTimeout(()=>sync(), 1200); }
 async function sync(manual){
-  if(!S.family || syncing) return; syncing = true;
+  if(!S.family || !S.auth || syncing) return; syncing = true;
   try{
     const changes = Object.keys(S.dirty).map(id=>S.records[id]).filter(Boolean);
-    const res = await fetch('/api/sync', {method:'POST', headers:{'content-type':'application/json'},
-      body: JSON.stringify({family:S.family, device:S.device, cursor:S.cursor, changes})});
-    if(!res.ok) throw new Error(res.status);
-    const j = await res.json();
+    const j = await api('/api/sync', {family:S.family, device:S.device, cursor:S.cursor, changes});
     for(const c of changes) if(S.records[c.id]?.updatedAt===c.updatedAt) delete S.dirty[c.id];
     let changed = false;
     for(const r of j.records){ const cur=S.records[r.id]; if(!cur || (r.updatedAt||0)>(cur.updatedAt||0)){ S.records[r.id]=r; changed=true; } }
     S.cursor = j.cursor; S.lastSync = Date.now(); persist();
     if((changed||manual) && bg.hidden) render();
     else if(changed && sheet.dataset.kind==='meds') openMeds(); // partner gave a dose: lock the button here too
-  }catch(e){ if(manual) toast(t('syncErr')); }
+  }catch(e){ if(e.status===403 && S.family){ S.family=null; S.role=null; persist(); render(); } else if(manual) toast(e.status===402 ? t('plusNeeded') : t('syncErr')); }
   finally{ syncing=false; }
 }
 setInterval(()=>{ if(document.visibilityState==='visible') sync(); }, 20000);
@@ -807,11 +782,10 @@ function aiContext(){
   return {ageDays:a.days, sex:'female', running:{sleeping:!!tm.sleep, feeding:!!tm.breast}, last48h:recent, last7days:days, growth:g, tummyMinutesToday:tummyToday()};
 }
 async function aiCall(body){
-  const res = await fetch('/api/ask', {method:'POST', headers:{'content-type':'application/json'},
-    body: JSON.stringify({family:S.family, lang:S.settings.lang, context:aiContext(), ...body})});
-  const j = await res.json().catch(()=>({}));
-  if(res.status===503) throw new Error('nokey');
-  if(!res.ok || !j.text) throw new Error(j.error||'err');
+  let j;
+  try{ j = await api('/api/ask', {family:S.family, lang:S.settings.lang, context:aiContext(), ...body}); }
+  catch(e){ if(e.status===503) throw new Error('nokey'); throw e; }
+  if(!j.text) throw new Error('err');
   return j.text;
 }
 function md(txt){ return esc(txt).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^[\-\*] /gm,'• ').replace(/\n/g,'<br>'); }
@@ -925,8 +899,7 @@ async function subscribePush(){
   const {key} = await (await fetch('/api/push/key')).json();
   let sub = await reg.pushManager.getSubscription();
   if(!sub) sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-key.length%4)%4)), c=>c.charCodeAt(0))});
-  await fetch('/api/push/subscribe', {method:'POST', headers:{'content-type':'application/json'},
-    body: JSON.stringify({family:S.family, device:S.device, who:S.settings.who||'', lang:S.settings.lang, tz:new Date().getTimezoneOffset(), sub:sub.toJSON()})});
+  await api('/api/push/subscribe', {family:S.family, device:S.device, who:S.settings.who||'', lang:S.settings.lang, tz:new Date().getTimezoneOffset(), sub:sub.toJSON()});
   return sub;
 }
 function bindNotif(){
@@ -937,13 +910,11 @@ function bindNotif(){
     catch(e){ toast(t('aiErr')); }
   };
   if(off) off.onclick = async () => {
-    const sub = await currentSub(); if(sub){ fetch('/api/push/unsubscribe',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({family:S.family, endpoint:sub.endpoint})}); await sub.unsubscribe(); }
-    pushSub=null; redrawNotif();
+    await dropPush(); redrawNotif();
   };
   if(test) test.onclick = async () => {
     const sub = await currentSub(); if(!sub) return;
-    const r = await fetch('/api/push/test',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({family:S.family, endpoint:sub.endpoint})});
-    toast(r.ok ? t('notifSent') : t('aiErr'));
+    try{ await api('/api/push/test', {family:S.family, endpoint:sub.endpoint}); toast(t('notifSent')); }catch(e){ toast(t('aiErr')); }
   };
 }
 async function refreshPush(){ // keep server copy (language, family, timezone) current
@@ -1148,5 +1119,9 @@ function openAddCourse(){
 
 // ---------- boot ----------
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(S.family && !S.auth) S.family = null; // family-code era state: sign in instead
+readInviteFromUrl();
+window.addEventListener('hashchange', () => { readInviteFromUrl(); tryPendingJoin(); });
 persist(); render(); sync().then(()=>{ morningSummary(); if(S.family) askWho(); }); refreshPush();
+if(S.pendingJoin) setTimeout(tryPendingJoin, 300);
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') setTimeout(()=>morningSummary(), 3000); });

@@ -1,33 +1,39 @@
-// Baby Lana sync API: stores records per family code in D1. Static files are served from ./public.
+// Baby Lana API: accounts (src/auth.js), per-family sync, AI assistant and push. Static files are served from ./public.
+import { authApi, requireMember, AUTH_SCHEMA, json } from './auth.js';
 export default {
   async scheduled(ev, env, ctx) { ctx.waitUntil(cron(env)); },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/api/')) await ensureSchema(env);
+    if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/family/') || url.pathname.startsWith('/api/account/')
+      || url.pathname === '/api/me' || url.pathname === '/api/consent') return authApi(req, env, url);
     if (url.pathname.startsWith('/api/push/')) return pushApi(req, env, url);
     if (url.pathname === '/api/sync' && req.method === 'POST') return sync(req, env, ctx);
     if (url.pathname === '/api/ask' && req.method === 'POST') return ask(req, env);
     return env.ASSETS.fetch(req);
   }
 };
-const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
 let ready = false;
 async function ensureSchema(env) {
   if (ready) return;
   await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS records (family TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, srv INTEGER NOT NULL, PRIMARY KEY (family, id))'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_family_srv ON records (family, srv)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, family TEXT NOT NULL, device TEXT, lang TEXT, tz INTEGER, sub TEXT NOT NULL, created INTEGER)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, family TEXT NOT NULL, user_id TEXT, device TEXT, lang TEXT, tz INTEGER, sub TEXT NOT NULL, created INTEGER)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_subs_family ON subs (family)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)')
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)'),
+    ...AUTH_SCHEMA.map(q => env.DB.prepare(q))
   ]);
   ready = true;
 }
 async function sync(req, env, ctx) {
   await ensureSchema(env);
   let b; try { b = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
-  const fam = String(b.family || '');
-  if (!/^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$/.test(fam)) return json({ error: 'bad family' }, 400);
-  const changes = Array.isArray(b.changes) ? b.changes.slice(0, 2000) : [];
+  const m = await requireMember(req, env, b.family); if (m instanceof Response) return m;
+  if (!m.plus) return json({ error: 'plus' }, 402);
+  const fam = m.family;
+  let changes = Array.isArray(b.changes) ? b.changes.slice(0, 2000) : [];
+  if (m.role === 'viewer') changes = []; // viewers read only
   const now = Date.now();
   // detect brand-new, just-logged entries for partner / health notifications
   const fresh = changes.filter(r => r && r.kind === 'entry' && !r.deleted && typeof r.id === 'string' && now - (Number(r.updatedAt) || 0) < 30 * 60000
@@ -56,17 +62,17 @@ async function sync(req, env, ctx) {
 }
 
 // ---------- AI assistant (Gemini). Key lives in the GEMINI_API_KEY secret, never in the client. ----------
-const MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
+const MODELS = ['gemini-2.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
 const SYS = {
-  ar: `أنت مساعد لطيف لأهل طفلة رضيعة، تتكلم باللهجة السعودية البسيطة. عندك بيانات سجلها (بدون أي معلومات شخصية): العمر بالأيام، الرضعات، النوم، الحفاظات، الحرارة، الأدوية، النمو.
+  ar: `أنت مساعد لطيف لأهل طفل رضيع، تتكلم باللهجة السعودية البسيطة. عندك بيانات سجلها (بدون أي معلومات شخصية): العمر بالأيام، الرضعات، النوم، الحفاظات، الحرارة، الأدوية، النمو.
 - جاوب باختصار (٣-٦ أسطر) ومن البيانات المرفقة متى ما أمكن، واذكر الأرقام.
-- قارن بالمعدلات المعروفة لعمرها (مثل توصيات الأكاديمية الأمريكية لطب الأطفال ومنظمة الصحة العالمية) بدون تخويف.
+- قارن بالمعدلات المعروفة لعمره (مثل توصيات الأكاديمية الأمريكية لطب الأطفال ومنظمة الصحة العالمية) بدون تخويف.
 - إذا فيه علامة خطر (حرارة ٣٨ أو أكثر تحت ٣ شهور، قلة الحفاظات المبللة، خمول، صعوبة تنفس، جفاف، قيء متكرر) قل بوضوح: تواصلوا مع الطبيب.
 - لا تشخّص ولا تعطي جرعات أدوية. ذكّر إن هذا مو بديل عن الطبيب لما يكون السؤال طبي.
 - لا تخترع بيانات غير موجودة.`,
-  en: `You are a warm assistant for parents of a baby girl. You get her anonymous log (age in days, feeds, sleep, diapers, temperature, medicine, growth).
+  en: `You are a warm assistant for parents of a baby. You get her anonymous log (age in days, feeds, sleep, diapers, temperature, medicine, growth).
 - Answer briefly (3-6 lines), using the attached data and its numbers where possible.
-- Compare with typical ranges for her age (AAP/WHO guidance) without alarming.
+- Compare with typical ranges for the baby's age (AAP/WHO guidance) without alarming.
 - If there is a red flag (fever 38°C+ under 3 months, few wet diapers, lethargy, breathing trouble, dehydration, repeated vomiting) clearly say: contact your doctor.
 - Do not diagnose or give medicine doses. Remind that this is not a substitute for a doctor when the question is medical.
 - Never invent data.`
@@ -78,17 +84,14 @@ const SUMMARY = {
 async function ask(req, env) {
   if (!env.GEMINI_API_KEY) return json({ error: 'nokey' }, 503);
   let b; try { b = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
-  const fam = String(b.family || '');
-  if (!/^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$/.test(fam)) return json({ error: 'bad family' }, 400);
-  await ensureSchema(env);
-  const known = await env.DB.prepare('SELECT 1 FROM records WHERE family=?1 LIMIT 1').bind(fam).first();
-  if (!known) return json({ error: 'unknown family' }, 403);
+  const m = await requireMember(req, env, b.family); if (m instanceof Response) return m;
+  if (!m.plus) return json({ error: 'plus' }, 402);
   const lang = b.lang === 'en' ? 'en' : 'ar';
   const ctx = JSON.stringify(b.context || {}).slice(0, 30000);
   const contents = [];
   if (b.mode === 'chat') {
-    for (const m of (Array.isArray(b.history) ? b.history.slice(-8) : []))
-      contents.push({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: String(m.text || '').slice(0, 2000) }] });
+    for (const h of (Array.isArray(b.history) ? b.history.slice(-8) : []))
+      contents.push({ role: h.role === 'user' ? 'user' : 'model', parts: [{ text: String(h.text || '').slice(0, 2000) }] });
     contents.push({ role: 'user', parts: [{ text: `DATA:\n${ctx}\n\nQUESTION:\n${String(b.question || '').slice(0, 1000)}` }] });
   } else {
     contents.push({ role: 'user', parts: [{ text: `DATA:\n${ctx}\n\n${SUMMARY[lang]}` }] });
@@ -294,14 +297,15 @@ async function pushApi(req, env, url) {
   const v = await vapid(env);
   if (url.pathname === '/api/push/key') return json({ key: v.pub });
   let b; try { b = await req.json(); } catch { return json({ error: 'bad json' }, 400); }
-  const fam = String(b.family || '');
-  if (!/^[A-Z0-9]{4}(-[A-Z0-9]{4}){2}$/.test(fam)) return json({ error: 'bad family' }, 400);
+  const m = await requireMember(req, env, b.family); if (m instanceof Response) return m;
+  const fam = m.family;
   const sub = b.sub;
   if (url.pathname === '/api/push/subscribe') {
     if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) return json({ error: 'bad sub' }, 400);
-    await env.DB.prepare(`INSERT INTO subs (endpoint,family,device,lang,tz,sub,created) VALUES (?1,?2,?3,?4,?5,?6,?7)
-      ON CONFLICT(endpoint) DO UPDATE SET family=excluded.family, device=excluded.device, lang=excluded.lang, tz=excluded.tz, sub=excluded.sub`)
-      .bind(sub.endpoint, fam, String(b.device || ''), b.lang === 'en' ? 'en' : 'ar', Number(b.tz) || 0, JSON.stringify(sub), Date.now()).run();
+    if (!m.plus) return json({ error: 'plus' }, 402);
+    await env.DB.prepare(`INSERT INTO subs (endpoint,family,user_id,device,lang,tz,sub,created) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+      ON CONFLICT(endpoint) DO UPDATE SET family=excluded.family, user_id=excluded.user_id, device=excluded.device, lang=excluded.lang, tz=excluded.tz, sub=excluded.sub`)
+      .bind(sub.endpoint, fam, m.user.id, String(b.device || ''), b.lang === 'en' ? 'en' : 'ar', Number(b.tz) || 0, JSON.stringify(sub), Date.now()).run();
     return json({ ok: true });
   }
   if (url.pathname === '/api/push/unsubscribe') {

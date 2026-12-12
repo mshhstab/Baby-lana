@@ -14,3 +14,10 @@ Or from a terminal: `npx wrangler deploy`.
 ## AI assistant (optional)
 Add a Worker secret `GEMINI_API_KEY` (free key from aistudio.google.com). Optional var `GEMINI_MODEL` overrides the model.
 Only anonymous numbers (age in days, log counts/amounts) are sent; no name, notes or birth date.
+
+## lana-app (multi-family version, branch work)
+Separate Worker `lana-app` with its own D1 database; the family's live `baby-lana` Worker is untouched.
+- Accounts: email one-time codes (`src/auth.js`), families with roles (owner / editor / viewer), 24h single-use invite links, export, family and account deletion, explicit guardian consent (policy v1, `public/privacy.html`).
+- Secrets: `RESEND_API_KEY` (sign-in emails), `GEMINI_API_KEY` (paid tier). Var `MAIL_FROM`.
+- Create the database in the EU jurisdiction: `npx wrangler d1 create lana-app --jurisdiction eu`, then add its `database_id` to `wrangler.toml`.
+- Tests: `npx wrangler dev --local --port 8787` then `node test/api.test.mjs` (on localhost the sign-in code is returned in the response, so no email key is needed).

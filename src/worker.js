@@ -180,10 +180,23 @@ async function pushFamily(env, fam, build, { exceptDevice, origin } = {}) {
   }
   return out;
 }
-async function getProfile(env, fam) {
-  const r = await env.DB.prepare("SELECT data FROM records WHERE family=?1 AND id='profile'").bind(fam).first();
+// Children: each child is a 'profile' record (the first has id 'profile'); entries carry `child` unless they belong to the first.
+async function getProfile(env, fam, child = 'profile') {
+  const r = await env.DB.prepare("SELECT data FROM records WHERE family=?1 AND id=?2").bind(fam, child).first();
   try { return r ? JSON.parse(r.data) : {}; } catch { return {}; }
 }
+const CHILD = "COALESCE(json_extract(data,'$.child'),'profile')";
+const timersIdOf = child => child === 'profile' ? 'timers' : 'timers@' + child;
+const keyOf = (k, fam, child) => k + fam + (child === 'profile' ? '' : '@' + child);
+// Masculine wording when the child is a boy.
+const PT_M = {
+  ar: { feverUrgent: 'عمره أقل من ٣ شهور: تواصلوا مع الطبيب أو الطوارئ الحين.', napBody: d => `صاحي من ${d}، هذا الوقت المناسب لعمره`,
+    medGiven: (by, m) => `✅ ${by === 'dad' ? 'بابا أعطاه' : by === 'mom' ? 'ماما أعطته' : (by ? by + ' أعطاه' : 'انعطى')} ${m}`,
+    wetBody: k => `${k} حفاظات مبللة بس في آخر ٢٤ ساعة. المعتاد ٦ أو أكثر، تأكدوا إنه يرضع كفاية.` },
+  en: { feverUrgent: 'He is under 3 months: contact your doctor or ER now.', napBody: d => `Awake for ${d}, right on time for his age`,
+    wetBody: k => `Only ${k} wet diapers in the last 24h. 6+ is typical; check he is feeding enough.` }
+};
+const P = (l, p) => p && p.sex === 'm' ? { ...PT[l], ...PT_M[l] } : PT[l];
 const PT = {
   ar: { breast: 'رضاعة طبيعية', bottle: 'رضّاعة', solids: 'أكل صلب', diaper: 'حفاظ', wet: 'مبلل', dirty: 'براز', mixed: 'الاثنين', dry: 'ناشف', ml: 'مل', min: 'د', h: 'س',
     logged: (n, what, by) => by ? `${by==='dad'?'بابا سجّل':by==='mom'?'ماما سجّلت':by+' سجّل'} ${what}` : `تم تسجيل ${what} لـ ${n}`, fever: (n, c) => `🌡️ حرارة ${n} ${c}°`, feverBody: 'تم تسجيل حرارة مرتفعة. راقبوها وتواصلوا مع الطبيب إذا لزم.',
@@ -206,18 +219,18 @@ function wakeWindow(d) {
   if (d < 300) return [150, 210]; if (d < 420) return [180, 240]; return [240, 360];
 }
 async function notifyNew(env, fam, device, list, origin) {
-  const p = await getProfile(env, fam); const name = p.name || 'Lana';
   for (const e of list) {
+    const p = await getProfile(env, fam, typeof e.child === 'string' ? e.child : 'profile'); const name = p.name || 'Baby';
     const d = e.data || {};
     if (e.type === 'med') { // a scheduled dose was given: replace the reminder on the other phones
       const by = typeof e.by === 'string' ? e.by.slice(0, 20) : '';
-      await pushFamily(env, fam, l => ({ title: PT[l].medGiven(by, String(d.name || '').slice(0, 40)), body: String(d.dose || '').slice(0, 40), tag: 'med-' + d.course }), { exceptDevice: device, origin });
+      await pushFamily(env, fam, l => ({ title: P(l, p).medGiven(by, String(d.name || '').slice(0, 40)), body: String(d.dose || '').slice(0, 40), tag: 'med-' + d.course }), { exceptDevice: device, origin });
       continue;
     }
     if (e.type === 'temp') {
       const c = Number(d.c); if (!(c >= 38)) continue;
       const urgent = ageDays(p) < 90;
-      await pushFamily(env, fam, l => ({ title: PT[l].fever(name, c), body: urgent ? PT[l].feverUrgent : PT[l].feverBody, tag: 'fever' }), { exceptDevice: device, origin });
+      await pushFamily(env, fam, l => ({ title: PT[l].fever(name, c), body: urgent ? P(l, p).feverUrgent : PT[l].feverBody, tag: 'fever' }), { exceptDevice: device, origin });
       continue;
     }
     await pushFamily(env, fam, l => {
@@ -237,57 +250,60 @@ async function cron(env) {
   const now = Date.now();
   for (const { family: fam, tz } of fams) {
     try {
-      const p = await getProfile(env, fam); const name = p.name || 'Lana';
-      // 1) next-feed reminder (once per last feed)
-      const interval = Number(p.feedIntervalEff ?? p.feedInterval) || 0;
-      const last = await env.DB.prepare(`SELECT id, json_extract(data,'$.t') t FROM records WHERE family=?1 AND json_extract(data,'$.kind')='entry'
-        AND json_extract(data,'$.type') IN ('breast','bottle','solids') AND COALESCE(json_extract(data,'$.deleted'),0)=0 ORDER BY t DESC LIMIT 1`).bind(fam).first();
-      const timers = await env.DB.prepare("SELECT data FROM records WHERE family=?1 AND id='timers'").bind(fam).first();
-      const feeding = timers && JSON.parse(timers.data).breast;
-      if (interval > 0 && last && !feeding && now >= last.t + interval * 3600e3 && now < last.t + (interval + 3) * 3600e3
-          && (await kvGet(env, 'nf:' + fam)) !== last.id) {
-        await kvSet(env, 'nf:' + fam, last.id);
-        await pushFamily(env, fam, l => ({ title: PT[l].next(name), body: PT[l].nextBody(fmtDur(now - last.t, PT[l])), tag: 'nextfeed' }));
-      }
-      // 1b) nap reminder: when the age-based wake window starts (once per sleep)
-      const sleeping = timers && JSON.parse(timers.data).sleep;
-      const ls = await env.DB.prepare(`SELECT id, json_extract(data,'$.end') e FROM records WHERE family=?1 AND json_extract(data,'$.kind')='entry'
-        AND json_extract(data,'$.type')='sleep' AND COALESCE(json_extract(data,'$.deleted'),0)=0 ORDER BY e DESC LIMIT 1`).bind(fam).first();
-      if (ls?.e && !sleeping) {
-        const [wmin, wmax] = wakeWindow(ageDays(p));
-        const at = ls.e + wmin * 60000;
-        if (now >= at && now < ls.e + wmax * 60000 && (await kvGet(env, 'nap:' + fam)) !== ls.id) {
-          await kvSet(env, 'nap:' + fam, ls.id);
-          await pushFamily(env, fam, l => ({ title: PT[l].nap(name), body: PT[l].napBody(fmtDur(now - ls.e, PT[l])), tag: 'nap' }));
+      const { results: kids } = await env.DB.prepare("SELECT id, data FROM records WHERE family=?1 AND json_extract(data,'$.kind')='profile' AND COALESCE(json_extract(data,'$.deleted'),0)=0").bind(fam).all();
+      for (const kid of kids) {
+        const child = kid.id; const p = JSON.parse(kid.data); const name = p.name || 'Baby';
+        // 1) next-feed reminder (once per last feed)
+        const interval = Number(p.feedIntervalEff ?? p.feedInterval) || 0;
+        const last = await env.DB.prepare(`SELECT id, json_extract(data,'$.t') t FROM records WHERE family=?1 AND ${CHILD}=?2 AND json_extract(data,'$.kind')='entry'
+          AND json_extract(data,'$.type') IN ('breast','bottle','solids') AND COALESCE(json_extract(data,'$.deleted'),0)=0 ORDER BY t DESC LIMIT 1`).bind(fam, child).first();
+        const timers = await env.DB.prepare("SELECT data FROM records WHERE family=?1 AND id=?2").bind(fam, timersIdOf(child)).first();
+        const feeding = timers && JSON.parse(timers.data).breast;
+        if (interval > 0 && last && !feeding && now >= last.t + interval * 3600e3 && now < last.t + (interval + 3) * 3600e3
+            && (await kvGet(env, keyOf('nf:', fam, child))) !== last.id) {
+          await kvSet(env, keyOf('nf:', fam, child), last.id);
+          await pushFamily(env, fam, l => ({ title: PT[l].next(name), body: PT[l].nextBody(fmtDur(now - last.t, PT[l])), tag: 'nextfeed-' + child }));
         }
-      }
-      // 1c) medicine course reminders (once per due dose)
-      const { results: crs } = await env.DB.prepare(`SELECT id, data FROM records WHERE family=?1 AND json_extract(data,'$.kind')='medcourse'
-        AND COALESCE(json_extract(data,'$.deleted'),0)=0 AND COALESCE(json_extract(data,'$.stopped'),0)=0`).bind(fam).all();
-      for (const row of crs) {
-        const c = JSON.parse(row.data);
-        const dz = await env.DB.prepare(`SELECT COUNT(*) n, MAX(json_extract(data,'$.t')) last FROM records WHERE family=?1 AND json_extract(data,'$.type')='med'
-          AND json_extract(data,'$.data.course')=?2 AND COALESCE(json_extract(data,'$.deleted'),0)=0`).bind(fam, c.id).first();
-        const total = Math.max(1, Math.round(c.days * 24 / c.every));
-        if (dz.n >= total) continue;
-        const due = dz.n ? dz.last + c.every * 3600e3 : c.start;
-        const key = 'med:' + c.id;
-        if (now >= due && now < due + 3 * 3600e3 && (await kvGet(env, key)) !== String(due)) {
-          await kvSet(env, key, String(due));
-          await pushFamily(env, fam, l => ({ title: PT[l].med(name), body: `${String(c.name || '').slice(0, 40)} · ${String(c.dose || '').slice(0, 40)}`, tag: 'med-' + c.id }));
+        // 1b) nap reminder: when the age-based wake window starts (once per sleep)
+        const sleeping = timers && JSON.parse(timers.data).sleep;
+        const ls = await env.DB.prepare(`SELECT id, json_extract(data,'$.end') e FROM records WHERE family=?1 AND ${CHILD}=?2 AND json_extract(data,'$.kind')='entry'
+          AND json_extract(data,'$.type')='sleep' AND COALESCE(json_extract(data,'$.deleted'),0)=0 ORDER BY e DESC LIMIT 1`).bind(fam, child).first();
+        if (ls?.e && !sleeping) {
+          const [wmin, wmax] = wakeWindow(ageDays(p));
+          const at = ls.e + wmin * 60000;
+          if (now >= at && now < ls.e + wmax * 60000 && (await kvGet(env, keyOf('nap:', fam, child))) !== ls.id) {
+            await kvSet(env, keyOf('nap:', fam, child), ls.id);
+            await pushFamily(env, fam, l => ({ title: PT[l].nap(name), body: P(l, p).napBody(fmtDur(now - ls.e, PT[l])), tag: 'nap-' + child }));
+          }
         }
-      }
-      // 2) low wet diapers: checked once a day at 8 PM local time
-      const local = new Date(now - (tz || -180) * 60000); // tz = getTimezoneOffset() (minutes, Riyadh = -180)
-      const today = local.toISOString().slice(0, 10);
-      if (local.getUTCHours() === 20 && ageDays(p) >= 6 && (await kvGet(env, 'wet:' + fam)) !== today) {
-        await kvSet(env, 'wet:' + fam, today);
-        const since = now - 864e5;
-        const first = await env.DB.prepare(`SELECT MIN(json_extract(data,'$.t')) t FROM records WHERE family=?1 AND json_extract(data,'$.kind')='entry'`).bind(fam).first();
-        const r = await env.DB.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN json_extract(data,'$.data.kind') IN ('wet','mixed') THEN 1 ELSE 0 END) w FROM records
-          WHERE family=?1 AND json_extract(data,'$.type')='diaper' AND COALESCE(json_extract(data,'$.deleted'),0)=0 AND json_extract(data,'$.t')>?2`).bind(fam, since).first();
-        if (first?.t && first.t < since && r.n > 0 && (r.w || 0) < 6)
-          await pushFamily(env, fam, l => ({ title: PT[l].wet(name), body: PT[l].wetBody(r.w || 0), tag: 'wet' }));
+        // 1c) medicine course reminders (once per due dose)
+        const { results: crs } = await env.DB.prepare(`SELECT id, data FROM records WHERE family=?1 AND ${CHILD}=?2 AND json_extract(data,'$.kind')='medcourse'
+          AND COALESCE(json_extract(data,'$.deleted'),0)=0 AND COALESCE(json_extract(data,'$.stopped'),0)=0`).bind(fam, child).all();
+        for (const row of crs) {
+          const c = JSON.parse(row.data);
+          const dz = await env.DB.prepare(`SELECT COUNT(*) n, MAX(json_extract(data,'$.t')) last FROM records WHERE family=?1 AND json_extract(data,'$.type')='med'
+            AND json_extract(data,'$.data.course')=?2 AND COALESCE(json_extract(data,'$.deleted'),0)=0`).bind(fam, c.id).first();
+          const total = Math.max(1, Math.round(c.days * 24 / c.every));
+          if (dz.n >= total) continue;
+          const due = dz.n ? dz.last + c.every * 3600e3 : c.start;
+          const key = 'med:' + c.id;
+          if (now >= due && now < due + 3 * 3600e3 && (await kvGet(env, key)) !== String(due)) {
+            await kvSet(env, key, String(due));
+            await pushFamily(env, fam, l => ({ title: PT[l].med(name), body: `${String(c.name || '').slice(0, 40)} · ${String(c.dose || '').slice(0, 40)}`, tag: 'med-' + c.id }));
+          }
+        }
+        // 2) low wet diapers: checked once a day at 8 PM local time
+        const local = new Date(now - (tz || -180) * 60000); // tz = getTimezoneOffset() (minutes, Riyadh = -180)
+        const today = local.toISOString().slice(0, 10);
+        if (local.getUTCHours() === 20 && ageDays(p) >= 6 && (await kvGet(env, keyOf('wet:', fam, child))) !== today) {
+          await kvSet(env, keyOf('wet:', fam, child), today);
+          const since = now - 864e5;
+          const first = await env.DB.prepare(`SELECT MIN(json_extract(data,'$.t')) t FROM records WHERE family=?1 AND ${CHILD}=?2 AND json_extract(data,'$.kind')='entry'`).bind(fam, child).first();
+          const r = await env.DB.prepare(`SELECT COUNT(*) n, SUM(CASE WHEN json_extract(data,'$.data.kind') IN ('wet','mixed') THEN 1 ELSE 0 END) w FROM records
+            WHERE family=?1 AND ${CHILD}=?3 AND json_extract(data,'$.type')='diaper' AND COALESCE(json_extract(data,'$.deleted'),0)=0 AND json_extract(data,'$.t')>?2`).bind(fam, since, child).first();
+          if (first?.t && first.t < since && r.n > 0 && (r.w || 0) < 6)
+            await pushFamily(env, fam, l => ({ title: PT[l].wet(name), body: P(l, p).wetBody(r.w || 0), tag: 'wet-' + child }));
+        }
       }
     } catch (e) { console.log('cron', fam, e.message); }
   }

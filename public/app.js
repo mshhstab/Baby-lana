@@ -42,7 +42,7 @@ const T = {
     notifUnsupported:'هذا الجهاز ما يدعم الإشعارات. يحتاج iOS 16.4 أو أحدث.',
     tempErr:'اكتب الحرارة بالدرجة المئوية، مثل 37.5',
     medGivenAt:'انعطت {t}',
-    meds:'أدوية لانا', medNext:'الجرعة الجاية', giveNow:'أعطيتها الحين ✅', givenBy:'✅ أعطاها {w} {t}', medDueIn:'بعد {d}', medDueNow:'حان وقتها',
+    meds:'أدوية {name}', medNext:'الجرعة الجاية', giveNow:'أعطيتها الحين ✅', givenBy:'✅ أعطاها {w} {t}', medDueIn:'بعد {d}', medDueNow:'حان وقتها',
     medAdd:'➕ أضف دواء من وصفة الدكتور', medOnce:'جرعة مرة وحدة', medNew:'دواء جديد', medName:'اسم الدواء', medEvery:'كل كم ساعة', medDays:'كم يوم', medFirst:'أول جرعة',
     medDone:'🎉 خلص الكورس', medAll:'كل الجرعات', medStop:'إيقاف الدواء', medStopQ:'توقف هذا الدواء؟ الجرعات المسجلة تبقى في السجل.', medOf:'{a} من {b}', medInfo:'{d} · كل {e} ساعات · {k} أيام', back:'رجوع',
     fellAsleep:'متى نامت؟', wokeUp:'متى صحت؟', minsAgo:'قبل {m} د',
@@ -53,7 +53,7 @@ const T = {
     pctl:'أعلى من {p}% من البنات بعمرها', whoNote:'الخطوط: معدلات منظمة الصحة العالمية للبنات (٣٪، ٥٠٪، ٩٧٪).', msDateQ:'متى صارت؟',
     whoTitle:'مين يستخدم هذا الجوال؟', whoSub:'يظهر اسمك جنب كل شي تسجله، وفي الإشعارات اللي توصل للطرف الثاني.', dad:'بابا', mom:'ماما', otherWho:'اسم ثاني', whoPrompt:'اكتب الاسم (مثلاً: جدة، مربية)',
     clearChat:'مسح المحادثة', clearChatQ:'تبي تمسح المحادثة؟ أسئلة الطبيب المحفوظة بتبقى.',
-    ask:'اسأل عن لانا', askSub:'مساعد ذكي يجاوب من سجلها', askPh:'اكتب سؤالك...', send:'إرسال',
+    ask:'اسأل عن {name}', askSub:'مساعد ذكي يجاوب من سجلها', askPh:'اكتب سؤالك...', send:'إرسال',
     aiDisclaimer:'⚠️ هذا مساعد ذكي للمعلومات العامة وليس نصيحة طبية. في أي قلق أو طوارئ تواصل مع الطبيب مباشرة.',
     aiNeedsSync:'المساعد يحتاج المزامنة العائلية. فعّلها من الإعدادات أولاً.', aiNoKey:'المساعد مو مفعّل بعد: لازم تضيف مفتاح Gemini في Cloudflare.',
     aiErr:'صار خطأ، جرّب مرة ثانية بعد شوي.', thinking:'يفكر...',
@@ -106,7 +106,7 @@ const T = {
     notifUnsupported:'This device does not support notifications. Needs iOS 16.4 or later.',
     tempErr:'Enter the temperature in °C, e.g. 37.5',
     medGivenAt:'Given {t}',
-    meds:"Lana's medicines", medNext:'Next dose', giveNow:'Given now ✅', givenBy:'✅ Given by {w} {t}', medDueIn:'in {d}', medDueNow:'due now',
+    meds:"{name}'s medicines", medNext:'Next dose', giveNow:'Given now ✅', givenBy:'✅ Given by {w} {t}', medDueIn:'in {d}', medDueNow:'due now',
     medAdd:"➕ Add a doctor's prescription", medOnce:'One-off dose', medNew:'New medicine', medName:'Medicine name', medEvery:'Every how many hours', medDays:'How many days', medFirst:'First dose',
     medDone:'🎉 Course finished', medAll:'All doses', medStop:'Stop medicine', medStopQ:'Stop this medicine? Logged doses stay in the log.', medOf:'{a} of {b}', medInfo:'{d} · every {e} h · {k} days', back:'Back',
     fellAsleep:'When did she fall asleep?', wokeUp:'When did she wake up?', minsAgo:'{m} min ago',
@@ -117,7 +117,7 @@ const T = {
     pctl:'Above {p}% of girls her age', whoNote:'Lines: WHO standards for girls (3%, 50%, 97%).', msDateQ:'When did it happen?',
     whoTitle:'Who uses this phone?', whoSub:'Your name shows next to everything you log, and in notifications to the other phone.', dad:'Dad', mom:'Mom', otherWho:'Other name', whoPrompt:'Enter a name (e.g. Grandma, Nanny)',
     clearChat:'Clear chat', clearChatQ:'Clear the chat? Saved doctor questions are kept.',
-    ask:'Ask about Lana', askSub:'Smart assistant that reads her log', askPh:'Type your question...', send:'Send',
+    ask:'Ask about {name}', askSub:'Smart assistant that reads her log', askPh:'Type your question...', send:'Send',
     aiDisclaimer:'⚠️ This assistant gives general information, not medical advice. For any concern or emergency, contact your doctor directly.',
     aiNeedsSync:'The assistant needs family sync. Turn it on in Settings first.', aiNoKey:'Assistant not set up yet: add a Gemini key in Cloudflare.',
     aiErr:'Something went wrong, try again shortly.', thinking:'Thinking...',
@@ -151,9 +151,9 @@ const TYPES = {
 const LS = 'babylana.v1';
 const DEF = {
   settings:{lang:'ar', showAll:false},
-  family:null, role:null, auth:null, pendingJoin:null, cursor:0, lastSync:0, dirty:{},
+  family:null, role:null, auth:null, pendingJoin:null, cursor:0, lastSync:0, dirty:{}, cur:'profile',
   records:{
-    profile:{id:'profile', kind:'profile', name:'Lana', birth:'2026-12-03', feedInterval:2.5, updatedAt:0},
+    profile:{id:'profile', kind:'profile', name:'', birth:'', sex:'', feedInterval:2.5, created:0, updatedAt:0},
     timers:{id:'timers', kind:'timers', breast:null, sleep:null, pump:null, tummy:null, updatedAt:0},
   }
 };
@@ -165,15 +165,25 @@ function load(){
 }
 function persist(){ localStorage.setItem(LS, JSON.stringify(S)); }
 const L = () => T[S.settings.lang];
-const t = k => L()[k] ?? T_ACC[S.settings.lang]?.[k] ?? k;
-const profile = () => S.records.profile;
-const timers = () => S.records.timers;
-const entries = () => Object.values(S.records).filter(r => r.kind==='entry' && !r.deleted).sort((a,b)=>b.t-a.t);
+const isBoy = () => profile()?.sex==='m';
+const t = k => { const lg=S.settings.lang;
+  const v = (isBoy() ? T_M[lg][k] : undefined) ?? L()[k] ?? T_ACC[lg]?.[k] ?? T_KIDS[lg]?.[k] ?? k;
+  return typeof v==='string' && v.includes('{name}') ? v.replace('{name}', profile()?.name || L().baby) : v; };
+// ---------- children: each child is a 'profile' record; the first keeps id 'profile' ----------
+const CHILD_KINDS = ['entry','medcourse','dq','ms','summary'];
+const children = () => Object.values(S.records).filter(r => r.kind==='profile' && !r.deleted).sort((a,b)=>(a.id==='profile'?-1:b.id==='profile'?1:(a.created||0)-(b.created||0)));
+const profile = () => (S.records[S.cur] && !S.records[S.cur].deleted) ? S.records[S.cur] : S.records.profile;
+const ck = id => S.cur==='profile' ? id : id+'@'+S.cur; // per-child id for one-per-child records
+const timersId = () => S.cur==='profile' ? 'timers' : 'timers@'+S.cur;
+const timers = () => S.records[timersId()] || {id:timersId(), kind:'timers', breast:null, sleep:null, pump:null, tummy:null, updatedAt:0};
+const mine = r => (r.child||'profile')===S.cur;
+const entries = () => Object.values(S.records).filter(r => r.kind==='entry' && !r.deleted && mine(r)).sort((a,b)=>b.t-a.t);
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 
 function put(rec){
   if(S.role==='viewer'){ toast(t('viewerNote')); return; }
   if(rec.kind==='entry' && !rec.by && S.settings.who) rec.by = S.settings.who;
+  if(CHILD_KINDS.includes(rec.kind) && !rec.child && S.cur!=='profile') rec.child = S.cur;
   rec.updatedAt = Date.now();
   S.records[rec.id] = rec; S.dirty[rec.id] = 1; persist(); scheduleSync();
 }
@@ -248,8 +258,9 @@ function render(){
   $('#langBtn').textContent = S.settings.lang==='ar' ? 'EN' : 'ع';
   document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab===tab));
-  $('#babyName').textContent = profile().name || 'Baby';
+  $('#babyName').textContent = (profile().name || t('baby')) + (children().length>1 ? ' ▾' : '');
   $('#babyAge').textContent = ageText();
+  document.querySelector('.avatar').textContent = profile().sex==='m' ? '👦🏻' : profile().sex==='f' ? '👧🏻' : '👶🏻';
   ({home:renderHome, timeline:renderTimeline, ask:renderAsk, growth:renderGrowth, settings:renderSettings})[tab]();
 }
 
@@ -424,6 +435,7 @@ function renderSettings(){
     <div class="card">
       <label>${t('babyName')}</label><input id="sName" value="${esc(p.name)}">
       <label>${t('birth')}</label><input id="sBirth" type="date" value="${esc(p.birth)}">
+      <label>${t('sex')}</label><div class="seg">${['f','m'].map(x=>`<button data-sex="${x}" class="${p.sex===x?'on':''}">${t(x==='f'?'girl':'boy')}</button>`).join('')}</div>
       <label>${t('feedInterval')}</label>
       <div class="seg">${['auto','learn','manual'].map(m=>`<button data-fm="${m}" class="${feedInterval().mode===m?'on':''}">${t('fm'+m[0].toUpperCase()+m.slice(1))}</button>`).join('')}</div>
       <div class="small muted" style="margin-top:8px">${fmDesc()}</div>
@@ -431,6 +443,8 @@ function renderSettings(){
       <label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;margin-top:14px">
         <input id="sAll" type="checkbox" style="width:auto" ${S.settings.showAll?'checked':''}> ${t('showAll')}</label>
       ${!typeVisible('solids')?`<div class="small muted" style="margin-top:6px">${t('solidsLater')}</div>`:''}
+      <button class="list-btn" id="kidsBtn" style="margin-top:10px">${t('children')} (${children().length})<span>👶🏻</span></button>
+      ${S.cur!=='profile'?`<button class="list-btn" id="delChild" style="color:#e45b5b">${t('delChild')}<span>🗑️</span></button>`:''}
     </div>
     <h2>${t('language')}</h2>
     <div class="seg"><button data-lang="ar" class="${S.settings.lang==='ar'?'on':''}">العربية</button><button data-lang="en" class="${S.settings.lang==='en'?'on':''}">English</button></div>
@@ -442,12 +456,15 @@ function renderSettings(){
     <div class="card"><button class="list-btn" id="exp">${t('exportData')}<span>⬇️</span></button>
       <label class="list-btn" style="margin:0;color:var(--ink);font-size:16px">${t('importData')}<span>⬆️</span><input id="imp" type="file" accept="application/json" hidden></label></div>
     <div class="small muted" style="text-align:center;margin:24px 0">Baby Lana · v1</div>`;
-  const saveP = () => { const r={...profile(), name:$('#sName').value.trim()||'Lana', birth:$('#sBirth').value, feedInterval:parseFloat($('#sInt').value)||0}; put(r); $('#babyName').textContent=r.name; $('#babyAge').textContent=ageText(); };
+  const saveP = () => { const r={...profile(), name:$('#sName').value.trim(), birth:$('#sBirth').value, feedInterval:parseFloat($('#sInt').value)||0}; put(r); $('#babyName').textContent=r.name; $('#babyAge').textContent=ageText(); };
   ['#sName','#sBirth','#sInt'].forEach(s=>$(s).addEventListener('change', ()=>{ saveP(); syncEffInterval(); }));
+  document.querySelectorAll('[data-sex]').forEach(b=>b.onclick=()=>{ put({...profile(), sex:b.dataset.sex}); render(); });
+  const dc=$('#delChild'); if(dc) dc.onclick=()=>{ if(!confirm(t('delChildQ').replace('{x}', profile().name||t('baby')))) return; put({...profile(), deleted:true}); switchChild('profile'); };
   document.querySelectorAll('[data-fm]').forEach(b=>b.onclick=()=>{ put({...profile(), feedMode:b.dataset.fm}); syncEffInterval(); render(); });
   $('#sAll').onchange = e => { S.settings.showAll = e.target.checked; persist(); render(); };
   document.querySelectorAll('[data-lang]').forEach(b=>b.onclick=()=>{ S.settings.lang=b.dataset.lang; persist(); render(); refreshPush(); });
   bindAccountCard();
+  $('#kidsBtn').onclick = openChildren;
   bindWho(view);
   bindNotif();
   $('#exp').onclick = exportData;
@@ -779,7 +796,7 @@ function aiContext(){
   const days=[]; for(let i=6;i>=0;i--){ const k=dayKey(now-i*864e5); const s=daySum(k); days.push({daysAgo:i, feeds:s.feeds, sleepHours:+(s.sleep/3600e3).toFixed(1), diapers:s.diapers, bottleMl:s.ml, breastMin:Math.round(s.breastMin)}); }
   const g = entries().filter(e=>e.type==='growth').slice(0,3).map(e=>({daysAgo:Math.round((now-e.t)/864e5), kg:e.data.w, cm:e.data.h, headCm:e.data.hc}));
   const tm = timers();
-  return {ageDays:a.days, sex:'female', running:{sleeping:!!tm.sleep, feeding:!!tm.breast}, last48h:recent, last7days:days, growth:g, tummyMinutesToday:tummyToday()};
+  return {ageDays:a.days, sex:isBoy()?'male':'female', running:{sleeping:!!tm.sleep, feeding:!!tm.breast}, last48h:recent, last7days:days, growth:g, tummyMinutesToday:tummyToday()};
 }
 async function aiCall(body){
   let j;
@@ -792,7 +809,7 @@ function md(txt){ return esc(txt).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(
 
 let sumOpen=false;
 function morningCard(){
-  const k=dayKey(Date.now()); const sum = S.records['sum-'+k];
+  const k=dayKey(Date.now()); const sum = S.records[ck('sum-'+k)];
   if(!(S.family && (sum?.text || morningPending)) || S.settings.sumHidden===k) return '';
   setTimeout(bindAiCards, 0);
   return `<div class="card" style="margin-top:14px;padding:12px 14px">
@@ -804,8 +821,8 @@ function morningCard(){
         ${sum?.text?`<button class="small muted" id="sumRefresh" style="margin-top:8px">↻ ${t('refresh')}</button>`:''}`:''}</div>`;
 }
 function aiCards(){
-  const sum = S.records['sum-'+dayKey(Date.now())];
-  const qs = Object.values(S.records).filter(r=>r.kind==='dq' && !r.deleted && !r.done).length;
+  const sum = S.records[ck('sum-'+dayKey(Date.now()))];
+  const qs = Object.values(S.records).filter(r=>r.kind==='dq' && mine(r) && !r.deleted && !r.done).length;
   const morning = S.family && (sum?.text || morningPending) ? `<div class="card" style="margin-top:10px">
       <div style="display:flex;justify-content:space-between;align-items:center"><b>☀️ ${t('morning')}</b>
       ${sum?.text?`<button class="small muted" id="sumRefresh">↻ ${t('refresh')}</button>`:''}</div>
@@ -826,7 +843,7 @@ function bindAiCards(){
 let morningPending=false;
 async function morningSummary(force){
   if(!S.family || morningPending) return;
-  const id='sum-'+dayKey(Date.now());
+  const id=ck('sum-'+dayKey(Date.now()));
   if(!force && (S.records[id] || new Date().getHours() < 6)) return;
   const y=dayKey(Date.now()-864e5); const [a,b,c]=y.split('-').map(Number); const y0=new Date(a,b-1,c).getTime();
   if(!entries().some(e=>e.t>=y0)) return; // nothing logged since yesterday
@@ -836,12 +853,13 @@ async function morningSummary(force){
   morningPending=false; if(tab==='home' && bg.hidden) renderHome();
 }
 
-let chatLog = JSON.parse(localStorage.getItem('babylana.chat')||'[]');
-function saveChat(){ localStorage.setItem('babylana.chat', JSON.stringify(chatLog.slice(-30))); }
+const chatKey = () => 'babylana.chat'+(S.cur==='profile'?'':'.'+S.cur);
+let chatLog = JSON.parse(localStorage.getItem(chatKey())||'[]');
+function saveChat(){ localStorage.setItem(chatKey(), JSON.stringify(chatLog.slice(-30))); }
 function openChat(){ tab='ask'; render(); }
 let chatBusy=false;
 function renderAsk(){
-  const qs = Object.values(S.records).filter(r=>r.kind==='dq' && !r.deleted && !r.done).length;
+  const qs = Object.values(S.records).filter(r=>r.kind==='dq' && mine(r) && !r.deleted && !r.done).length;
   const msgs = chatLog.map((m,i)=> m.role==='user'
     ? `<div class="bubble me">${esc(m.text)}<div><button class="small" data-dq="${i}" style="color:#fff;opacity:.85;margin-top:4px">${t('saveForDoc')}</button></div></div>`
     : `<div class="bubble ai">${md(m.text)}</div>`).join('');
@@ -867,7 +885,7 @@ function renderAsk(){
   view.querySelectorAll('[data-dq]').forEach(b=>b.onclick=()=>{ put({id:uid(), kind:'dq', text:chatLog[+b.dataset.dq].text, t:Date.now()}); toast(t('savedForDoc')); });
 }
 function openDocQs(){
-  const qs = Object.values(S.records).filter(r=>r.kind==='dq' && !r.deleted).sort((a,b)=>(a.done?1:0)-(b.done?1:0) || b.t-a.t);
+  const qs = Object.values(S.records).filter(r=>r.kind==='dq' && mine(r) && !r.deleted).sort((a,b)=>(a.done?1:0)-(b.done?1:0) || b.t-a.t);
   openSheet(`<h2>📋 ${t('docQs')}</h2>
     ${qs.length?`<div class="card" style="padding:4px 12px">${qs.map(q=>`<div class="item"><button data-qdone="${q.id}" style="font-size:20px">${q.done?'✅':'⬜️'}</button>
       <div class="grow" style="${q.done?'text-decoration:line-through;opacity:.6':''}">${esc(q.text)}</div><button data-qdel="${q.id}" class="muted">✕</button></div>`).join('')}</div>`
@@ -967,10 +985,10 @@ function wakeWindow(){ // minutes [min,max]
 }
 function wwText([a,b]){ const f=m=>m<60?m+' '+t('min'):(m%60?(m/60).toFixed(1):m/60)+' '+t('h'); return f(a)+' – '+f(b); }
 
-// WHO growth standards (girls): LMS → percentile
+// WHO growth standards (girls/boys by profile.sex): LMS → percentile
 function ageDaysAt(ts){ const b=profile().birth; if(!b) return null; const [y,m,d]=b.split('-').map(Number); return Math.max(0, Math.round((ts-new Date(y,m-1,d).getTime())/864e5)); }
 function lms(key, days){
-  const tb = typeof WHO_GIRLS!=='undefined' && WHO_GIRLS[key]; if(!tb || days==null || days>731) return null;
+  const tb = (isBoy() ? WHO_BOYS : WHO_GIRLS)[key]; if(!tb || days==null || days>731) return null;
   let i=0; while(i<tb.length-1 && tb[i+1][0]<=days) i++;
   const a=tb[i], b=tb[Math.min(i+1,tb.length-1)]; const f = b[0]===a[0]?0:(days-a[0])/(b[0]-a[0]);
   return [1,2,3].map(k=>a[k]+(b[k]-a[k])*f);
@@ -1030,33 +1048,34 @@ const EXPECT = {
       'Copies you and understands simple words. First steps may come.',
       'One year! Most girls start walking between 12 and 15 months, and every child has her own pace.']
 };
-function msRec(k){ const r=S.records['ms-'+k]; return r && !r.deleted ? r : null; }
+function msName(m){ const ar=S.settings.lang==='ar'; return isBoy() ? ((ar?MS_M_AR:MS_M_EN)[m[0]] || m[ar?3:4]) : m[ar?3:4]; }
+function msRec(k){ const r=S.records[ck('ms-'+k)]; return r && !r.deleted ? r : null; }
 function toggleMilestone(k){
   const r = msRec(k);
   if(r){ if(confirm(t('del')+'?')) put({...r, deleted:true}); render(); return; }
-  openSheet(`<h2>⭐ ${esc(MILESTONES.find(m=>m[0]===k)[S.settings.lang==='ar'?3:4])}</h2><label>${t('msDateQ')}</label>
+  openSheet(`<h2>⭐ ${esc(msName(MILESTONES.find(m=>m[0]===k)))}</h2><label>${t('msDateQ')}</label>
     <input type="date" id="msD" value="${dayKey(Date.now())}"><button class="btn block" id="msSave">${t('save')}</button>`, () => {
     $('#msSave').onclick = () => { const v=$('#msD').value||dayKey(Date.now()); const [y,m,d]=v.split('-').map(Number);
-      put({id:'ms-'+k, kind:'ms', key:k, t:new Date(y,m-1,d,12).getTime()}); toast(t('saved')); closeSheet(); };
+      put({id:ck('ms-'+k), kind:'ms', key:k, t:new Date(y,m-1,d,12).getTime()}); toast(t('saved')); closeSheet(); };
   });
 }
 function renderMilestones(seg){
   const a = ageParts()||{months:0, days:0}; const mo = a.days/30.44; const L=S.settings.lang==='ar'?3:4;
   const row = m => { const r=msRec(m[0]); return `<button class="item" style="width:100%;text-align:start" data-ms="${m[0]}">
-    <div style="font-size:22px">${r?'✅':'⬜️'}</div><div class="grow"><div class="ttl">${esc(m[L])}</div>
+    <div style="font-size:22px">${r?'✅':'⬜️'}</div><div class="grow"><div class="ttl">${esc(msName(m))}</div>
     <div class="det">${r?new Date(r.t).toLocaleDateString(loc(),{day:'numeric',month:'long',year:'numeric'}):t('msTypical').replace('{a}',m[1]).replace('{b}',m[2])}</div></div></button>`; };
   const done = MILESTONES.filter(m=>msRec(m[0]));
   const now = MILESTONES.filter(m=>!msRec(m[0]) && m[1]-1<=mo && mo<=m[2]+1);
   const next = MILESTONES.filter(m=>!msRec(m[0]) && m[1]-1>mo).slice(0,4);
   const later = MILESTONES.filter(m=>!msRec(m[0]) && mo>m[2]+1);
   const sec = (title, list) => list.length?`<h2>${title}</h2><div class="card" style="padding:4px 12px">${list.map(row).join('')}</div>`:'';
-  const ex = EXPECT[S.settings.lang][Math.min(12, a.months)];
+  const ex = (isBoy()?EXPECT_M:EXPECT)[S.settings.lang][Math.min(12, a.months)];
   view.innerHTML = seg + `<div class="card" style="background:var(--pink-soft)"><b>🗓️ ${t('expectTitle')}</b><div class="small" style="margin-top:6px;line-height:1.6">${ex}</div></div>`
     + sec(t('msNow'), now.concat(later)) + sec(t('msNext'), next) + sec(t('msDone'), done);
 }
 
 // ---------- medicine courses (doctor's prescriptions) ----------
-const courses = () => Object.values(S.records).filter(r=>r.kind==='medcourse' && !r.deleted && !r.stopped);
+const courses = () => Object.values(S.records).filter(r=>r.kind==='medcourse' && mine(r) && !r.deleted && !r.stopped);
 const courseDoses = c => entries().filter(e=>e.type==='med' && e.data?.course===c.id).sort((a,b)=>a.t-b.t);
 const courseTotal = c => Math.max(1, Math.round(c.days*24/c.every));
 const courseNext = c => { const d=courseDoses(c); return d.length ? d[d.length-1].t + c.every*3600e3 : c.start; };
@@ -1117,6 +1136,43 @@ function openAddCourse(){
   });
 }
 
+// ---------- children ----------
+function switchChild(id){
+  S.cur = id; persist(); chatLog = JSON.parse(localStorage.getItem(chatKey())||'[]');
+  if(!bg.hidden) closeSheet(); else render();
+}
+function openChildren(){
+  const list = children();
+  openSheet(`<h2>👶🏻 ${t('children')}</h2><div class="card" style="padding:4px 12px">${list.map(c=>{
+      const prev=S.cur; S.cur=c.id; const age=ageText(); S.cur=prev;
+      return `<button class="list-btn" data-kid="${c.id}"><span>${c.id===S.cur?'✅ ':''}<b>${esc(c.name||t('baby'))}</b> <span class="small muted">${esc(age)}</span></span><span>${c.sex==='m'?'👦🏻':c.sex==='f'?'👧🏻':'👶🏻'}</span></button>`; }).join('')}</div>
+    ${S.role!=='viewer'?`<button class="btn block" id="kidAdd">${t('addChild')}</button>`:''}`, () => {
+    sheet.querySelectorAll('[data-kid]').forEach(b=>b.onclick=()=>switchChild(b.dataset.kid));
+    const a=$('#kidAdd'); if(a) a.onclick=()=>openChildForm();
+  });
+}
+// New child, or the first-run setup of the default child when it has no name yet.
+function openChildForm(first){
+  let sex = first ? (profile().sex||'') : '';
+  openSheet(`<h2>👶🏻 ${t(first?'welcome':'newChild')}</h2>
+    <label>${t('babyName')}</label><input id="kN" maxlength="30" value="${first?esc(profile().name):''}">
+    <label>${t('birth')}</label><input id="kB" type="date" value="${first?esc(profile().birth):''}">
+    <label>${t('sex')}</label><div class="seg" id="kS">${['f','m'].map(x=>`<button data-ks="${x}" class="${sex===x?'on':''}">${t(x==='f'?'girl':'boy')}</button>`).join('')}</div>
+    <div class="small muted" style="margin-top:6px">${t('sexNote')}</div>
+    <button class="btn block" id="kSave">${t(first?'start2':'save')}</button>`, () => {
+    sheet.querySelectorAll('[data-ks]').forEach(b=>b.onclick=()=>{ sex=b.dataset.ks; sheet.querySelectorAll('[data-ks]').forEach(x=>x.classList.toggle('on', x===b)); });
+    $('#kSave').onclick=()=>{
+      const name=$('#kN').value.trim(), birth=$('#kB').value; if(!name || !birth) return;
+      if(first){ put({...profile(), name, birth, sex}); closeSheet(); return; }
+      const id='profile-'+uid();
+      put({id, kind:'profile', name, birth, sex, feedInterval:2.5, created:Date.now()});
+      put({id:'timers@'+id, kind:'timers', breast:null, sleep:null, pump:null, tummy:null});
+      switchChild(id);
+    };
+  });
+}
+$('.baby').addEventListener('click', () => children().length>1 ? openChildren() : (tab='settings', render()));
+
 // ---------- boot ----------
 if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(S.family && !S.auth) S.family = null; // family-code era state: sign in instead
@@ -1124,4 +1180,5 @@ readInviteFromUrl();
 window.addEventListener('hashchange', () => { readInviteFromUrl(); tryPendingJoin(); });
 persist(); render(); sync().then(()=>{ morningSummary(); if(S.family) askWho(); }); refreshPush();
 if(S.pendingJoin) setTimeout(tryPendingJoin, 300);
+else if(!profile().name && !S.family) setTimeout(()=>openChildForm(true), 300);
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') setTimeout(()=>morningSummary(), 3000); });

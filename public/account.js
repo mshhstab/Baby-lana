@@ -145,7 +145,11 @@ function openFamilyStart(){
 async function useFamily(id, role, isNew){
   const changedFamily = S.family !== id;
   S.family = id; S.role = role;
-  if(changedFamily){ S.cursor = 0; if(isNew) for(const k in S.records) S.dirty[k]=1; }
+  if(changedFamily){
+    S.cursor = 0;
+    if(isNew) for(const k in S.records) S.dirty[k]=1;
+    else for(const k of ['profile','timers']){ delete S.dirty[k]; if(S.records[k]) S.records[k].updatedAt = 0; } // the family's own first child wins
+  }
   persist(); closeSheet();
   await sync(true); render(); refreshPush(); askWho();
 }

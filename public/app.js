@@ -40,6 +40,7 @@ const T = {
     notifInstall:'لازم تفتح التطبيق من أيقونته على الشاشة الرئيسية (مو من Safari) عشان تقدر تفعل الإشعارات.',
     notifDenied:'الإشعارات مرفوضة. فعّلها من إعدادات الآيفون ← الإشعارات ← Baby Lana.', notifSent:'انرسل، بيوصلك خلال ثواني',
     notifUnsupported:'هذا الجهاز ما يدعم الإشعارات. يحتاج iOS 16.4 أو أحدث.',
+    tempErr:'اكتب الحرارة بالدرجة المئوية، مثل 37.5',
     medGivenAt:'انعطت {t}',
     meds:'أدوية لانا', medNext:'الجرعة الجاية', giveNow:'أعطيتها الحين ✅', givenBy:'✅ أعطاها {w} {t}', medDueIn:'بعد {d}', medDueNow:'حان وقتها',
     medAdd:'➕ أضف دواء من وصفة الدكتور', medOnce:'جرعة مرة وحدة', medNew:'دواء جديد', medName:'اسم الدواء', medEvery:'كل كم ساعة', medDays:'كم يوم', medFirst:'أول جرعة',
@@ -103,6 +104,7 @@ const T = {
     notifInstall:'Open the app from its Home Screen icon (not Safari) to enable notifications.',
     notifDenied:'Notifications are blocked. Enable them in iPhone Settings → Notifications → Baby Lana.', notifSent:'Sent, should arrive in seconds',
     notifUnsupported:'This device does not support notifications. Needs iOS 16.4 or later.',
+    tempErr:'Enter the temperature in °C, e.g. 37.5',
     medGivenAt:'Given {t}',
     meds:"Lana's medicines", medNext:'Next dose', giveNow:'Given now ✅', givenBy:'✅ Given by {w} {t}', medDueIn:'in {d}', medDueNow:'due now',
     medAdd:"➕ Add a doctor's prescription", medOnce:'One-off dose', medNew:'New medicine', medName:'Medicine name', medEvery:'Every how many hours', medDays:'How many days', medFirst:'First dose',
@@ -646,12 +648,16 @@ function formFields(type, e){
     case 'pump': h += `<div class="row"><div><label>${t('leftMl')}</label><input id="fPL" type="number" inputmode="numeric" value="${d.L??''}"></div><div><label>${t('rightMl')}</label><input id="fPR" type="number" inputmode="numeric" value="${d.R??''}"></div></div><label>${t('duration')}</label><input id="fMin" type="number" inputmode="numeric" value="${d.min??''}">`; break;
     case 'growth': h += `<label>${t('weight')} (${t('kg')})</label><input id="fW" type="number" step="0.01" inputmode="decimal" value="${d.w??''}"><label>${t('height')} (${t('cm')})</label><input id="fH" type="number" step="0.1" inputmode="decimal" value="${d.h??''}"><label>${t('head')} (${t('cm')})</label><input id="fHC" type="number" step="0.1" inputmode="decimal" value="${d.hc??''}">`; break;
     case 'med': h += `<label>${t('name')}</label><input id="fName" value="${esc(d.name)}"><label>${t('dose')}</label><input id="fDose" value="${esc(d.dose)}">`; break;
-    case 'temp': h += `<label>${t('temp')} (${t('c')})</label><input id="fC" type="number" step="0.1" inputmode="decimal" value="${d.c??''}">`; break;
+    case 'temp': h += `<label>${t('temp')} (${t('c')})</label><input id="fC" type="text" inputmode="decimal" placeholder="37.5" value="${d.c??''}">`; break;
     case 'note': h += `<label>${t('text')}</label><textarea id="fText">${esc(d.text)}</textarea>`; break;
   }
   return h;
 }
 function segVal(name){ return sheet.querySelector(`[data-seg="${name}"] .on`)?.dataset.v; }
+function parseTemp(str){ // accepts 38.5, 38,5, 38٫5 and Arabic digits; °C only
+  const x = String(str||'').trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٫,،]/g,'.');
+  const c = parseFloat(x); return (/^\d{2}(\.\d{1,2})?$/.test(x) && c>=30 && c<=45) ? c : null;
+}
 function readForm(type, base){
   const v = id => $('#'+id)?.value?.trim() ?? '';
   const n = id => { const x=parseFloat(v(id)); return isNaN(x)?undefined:x; };
@@ -665,8 +671,12 @@ function readForm(type, base){
     case 'diaper': e.data={kind:segVal('kind')}; break;
     case 'pump': e.data={L:n('fPL')||0, R:n('fPR')||0, min:n('fMin')}; break;
     case 'growth': e.data={w:n('fW'), h:n('fH'), hc:n('fHC')}; if(!e.data.w&&!e.data.h&&!e.data.hc) return null; break;
-    case 'med': e.data={name:v('fName'), dose:v('fDose')}; if(!e.data.name) return null; break;
-    case 'temp': e.data={c:n('fC')}; if(!e.data.c) return null; break;
+    case 'med': { e.data={name:v('fName'), dose:v('fDose')}; if(!e.data.name) return null;
+      // keep a dose linked to its course when edited; link a one-off dose that has the same name as an active course
+      const keep = base.data?.course && S.records[base.data.course] ? base.data.course : null;
+      const match = courses().find(c=>c.name.trim().toLowerCase()===e.data.name.toLowerCase());
+      const link = keep || match?.id; if(link) e.data.course = link; break; }
+    case 'temp': { const c=parseTemp(v('fC')); if(c==null){ toast(t('tempErr')); return null; } e.data={c}; break; }
     case 'note': e.data={text:v('fText')}; if(!e.data.text) return null; break;
   }
   return e;
